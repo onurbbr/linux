@@ -73,6 +73,12 @@ properties:
       between the resistor setting and the IINLIM register setting
     type: boolean
 
+  ti,enable-auto-dpdm:
+    description: |
+      Run D+/D- (BC1.2) detection in hardware after VBUS attach; the
+      result is reported through the USB_TYPE power-supply property
+    type: boolean
+
   ti,thermal-regulation-threshold:
     $ref: /schemas/types.yaml#/definitions/uint32
     description: |
@@ -84,6 +90,10 @@ properties:
 
   ti,ibatcomp-clamp-microvolt:
     description: max. charging voltage adjustment due to expected voltage drop on in-series resistor
+
+  usb-otg-vbus:
+    type: object
+    description: Optional VBUS boost regulator supplied by the charger
 
 required:
   - compatible
