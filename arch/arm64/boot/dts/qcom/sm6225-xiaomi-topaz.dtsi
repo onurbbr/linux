@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * Copyright (c) 2026, onurbuber@engineer.com
+ *
+ * Xiaomi Redmi Note 12 - topaz differs from tapas by the board id and
+ * the NFC controller.
+ */
+
+#include "sm6225-xiaomi-tapas.dtsi"
+
+/ {
+	compatible = "xiaomi,topaz", "qcom,sm6225";
+
+	/* required for bootloader to select correct board */
+	qcom,board-id = <0x30022 0>;
+};

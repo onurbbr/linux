@@ -1087,6 +1087,12 @@ properties:
 
       - items:
           - enum:
+              - xiaomi,tapas
+              - xiaomi,topaz
+          - const: qcom,sm6225
+
+      - items:
+          - enum:
               - qcom,qcs615-ride
               - qcom,talos-evk
           - const: qcom,qcs615
