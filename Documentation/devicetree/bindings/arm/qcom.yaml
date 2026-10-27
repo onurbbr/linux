@@ -1410,6 +1410,7 @@ allOf:
               - qcom,sm4250
               - qcom,sm6115
               - qcom,sm6125
+              - qcom,sm6225
               - qcom,sm6350
               - qcom,sm7125
               - qcom,sm7225
