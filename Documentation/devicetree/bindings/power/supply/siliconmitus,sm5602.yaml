@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/siliconmitus,sm5602.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Silicon Mitus SM5602 fuel gauge
+
+description: |
+  The SM5602 is an I2C battery fuel gauge. Battery model parameters and
+  calibration tables are supplied in the battery-params child node.
+
+maintainers:
+  - SCOS100 <hsc100zz@gmail.com>
+
+allOf:
+  - $ref: power-supply.yaml#
+
+properties:
+  compatible:
+    const: siliconmitus,sm5602
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  monitored-battery:
+    description: Phandle to the simple-battery node describing the battery.
+
+  siliconmitus,en-temp-ex:
+    type: boolean
+    description: Use the external temperature sensor
+
+  siliconmitus,en-temp-in:
+    type: boolean
+    description: Use the internal temperature sensor
+
+  siliconmitus,en-batt-det:
+    type: boolean
+    description: Enable battery presence detection
+
+  siliconmitus,misc:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: Miscellaneous configuration register value
+
+  siliconmitus,aging-ctrl:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: Aging control register value
+
+  siliconmitus,cycle-cfg:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: Battery cycle configuration register value
+
+  siliconmitus,rsns:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: Current sense resistor selection register value
+
+  siliconmitus,fg-irq-set:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: Fuel gauge interrupt mask register value
+
+  siliconmitus,low-soc1:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 100
+    description: First low state-of-charge threshold in percent
+
+  siliconmitus,low-soc2:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 100
+    description: Second low state-of-charge threshold in percent
+
+  siliconmitus,v-l-alarm:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Low battery voltage alarm threshold in millivolts
+
+  siliconmitus,v-h-alarm:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: High battery voltage alarm threshold in millivolts
+
+  siliconmitus,battery-table-num:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 3
+    description: Number of battery model tables
+
+  siliconmitus,param-version:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 255
+    description: Common parameter version
+
+  siliconmitus,t-l-alarm-in:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: Internal low temperature alarm threshold code
+
+  siliconmitus,t-h-alarm-in:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: Internal high temperature alarm threshold code
+
+  siliconmitus,t-l-alarm-ex:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: External low temperature alarm threshold code
+
+  siliconmitus,t-h-alarm-ex:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    maximum: 65535
+    description: External high temperature alarm threshold code
+
+  siliconmitus,iocv-man-mode:
+    type: boolean
+    description: Use manual open-circuit voltage calculation
+
+  siliconmitus,soc-decimal-rate:
+    $ref: /schemas/types.yaml#/definitions/uint32-array
+    description: State-of-charge decimal reporting step table
+
+  siliconmitus,shutdown-delay-enable:
+    type: boolean
+    description: Delay low-battery shutdown until voltage recovers
+
+  battery-params:
+    type: object
+    description: Battery model parameters and calibration tables
+    additionalProperties: false
+
+    properties:
+      siliconmitus,battery-id:
+        $ref: /schemas/types.yaml#/definitions/uint32
+        maximum: 2
+        description: Battery model index; detected from hardware when absent
+
+    patternProperties:
+      "^siliconmitus,battery[0-9]+-(param-version|max-voltage-uv|alpha|beta|rs|vit-period|volt-cal|mix-value|curr-offset|curr-slope|temp-std|fcm-offset)$":
+        $ref: /schemas/types.yaml#/definitions/uint32
+        description: Battery model calibration parameter
+      "^siliconmitus,battery[0-9]+-(battery-type|battery-table[0-9]|rs-value|topoff-soc|temp-offset|temp-cal|ext-temp-cal|tem-poff|thermal-table)$":
+        $ref: /schemas/types.yaml#/definitions/uint32-array
+        description: Battery model calibration table or parameter list
+
+required:
+  - compatible
+  - reg
+  - monitored-battery
+  - battery-params
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        fuel-gauge@71 {
+            compatible = "siliconmitus,sm5602";
+            reg = <0x71>;
+            monitored-battery = <&battery>;
+            interrupt-parent = <&tlmm>;
+            interrupts = <85 IRQ_TYPE_EDGE_FALLING>;
+            siliconmitus,en-temp-ex;
+
+            battery-params {
+                siliconmitus,battery0-param-version = <10>;
+                siliconmitus,battery0-max-voltage-uv = <4450000>;
+                siliconmitus,battery0-battery-type = <4450 0 9932>;
+            };
+        };
+    };
+
+    battery: battery {
+        compatible = "simple-battery";
+        device-chemistry = "lithium-ion-polymer";
+        voltage-max-design-microvolt = <4450000>;
+    };
+...
