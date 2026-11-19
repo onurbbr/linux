@@ -2288,12 +2288,12 @@
 			};
 		};
 
-		ipa: ipa@5800000 {
-			compatible = "qcom,sc7180-ipa";
+		ipa: ipa@5840000 {
+			compatible = "qcom,sm6225-ipa", "qcom,sc7180-ipa";
 
 			reg = <0x0 0x05840000 0x0 0x7000>,
 			      <0x0 0x05847000 0x0 0x2000>,
-			      <0x0 0x05804000 0x0 0x28000>;
+			      <0x0 0x05804000 0x0 0x2c000>;
 			reg-names = "ipa-reg", "ipa-shared", "gsi";
 
 			iommus = <&apps_smmu 0x140 0x0>;
