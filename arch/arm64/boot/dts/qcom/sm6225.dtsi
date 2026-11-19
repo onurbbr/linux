@@ -1980,7 +1980,7 @@
 		};
 
 		adreno_smmu: iommu@59a0000 {
-			compatible = "qcom,sm6115-smmu-500", "qcom,adreno-smmu",
+			compatible = "qcom,sm6225-smmu-500", "qcom,adreno-smmu",
 				     "qcom,smmu-500", "arm,mmu-500";
 			reg = <0x0 0x059a0000 0x0 0x10000>;
 			#iommu-cells = <2>;
