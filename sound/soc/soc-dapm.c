@@ -399,6 +399,28 @@ static unsigned int dapm_read(struct snd_soc_dapm_context *dapm, int reg)
 	return  snd_soc_component_read(dapm->component, reg);
 }
 
+/*
+ * Some components have no registers at all: a DSP service driven through a
+ * topology runs entirely in firmware, so everything that could be read is
+ * already in the remote processor and the component carries neither a regmap
+ * nor a read callback.  A read of any register on such a component fails with
+ * -EIO.
+ *
+ * A topology may still name a register for a control that is only virtual,
+ * and Android topologies commonly use 0 rather than SND_SOC_NOPM for that.
+ * DAPM must not probe those registers, otherwise every such control logs an
+ * error while the card is being instantiated, which buries the real failures.
+ */
+static bool dapm_has_regs(struct snd_soc_dapm_context *dapm)
+{
+	struct snd_soc_component *component = dapm->component;
+
+	if (!component)
+		return false;
+
+	return component->regmap || component->driver->read;
+}
+
 /* set up initial codec paths */
 static void dapm_set_mixer_path_status(struct snd_soc_dapm_path *p, int i,
 				       int nth_path)
@@ -408,7 +430,7 @@ static void dapm_set_mixer_path_status(struct snd_soc_dapm_path *p, int i,
 	unsigned int reg = mc->reg;
 	unsigned int invert = mc->invert;
 
-	if (reg != SND_SOC_NOPM) {
+	if (reg != SND_SOC_NOPM && dapm_has_regs(p->sink->dapm)) {
 		unsigned int shift = mc->shift;
 		unsigned int max = mc->max;
 		unsigned int mask = (1 << fls(max)) - 1;
@@ -457,7 +479,7 @@ static int dapm_connect_mux(struct snd_soc_dapm_context *dapm,
 	unsigned int item;
 	int i;
 
-	if (e->reg != SND_SOC_NOPM) {
+	if (e->reg != SND_SOC_NOPM && dapm_has_regs(dapm)) {
 		unsigned int val;
 
 		val = dapm_read(dapm, e->reg);
@@ -807,7 +829,8 @@ static int dapm_kcontrol_data_alloc(struct snd_soc_dapm_widget *widget,
 
 			dapm_add_path(widget->dapm, data->widget,
 				      widget, NULL, NULL);
-		} else if (e->reg != SND_SOC_NOPM) {
+		} else if (e->reg != SND_SOC_NOPM &&
+			   dapm_has_regs(widget->dapm)) {
 			data->value = dapm_read(widget->dapm, e->reg) &
 				      (e->mask << e->shift_l);
 		}
@@ -1922,7 +1945,7 @@ static void dapm_seq_run_coalesced(struct snd_soc_card *card,
 		dapm_seq_check_event(card, w, SND_SOC_DAPM_PRE_PMD);
 	}
 
-	if (reg >= 0) {
+	if (reg >= 0 && dapm_has_regs(dapm)) {
 		/* Any widget will do, they should all be updating the
 		 * same register.
 		 */
@@ -3398,7 +3421,7 @@ int snd_soc_dapm_new_widgets(struct snd_soc_card *card)
 		}
 
 		/* Read the initial power state from the device */
-		if (w->reg >= 0) {
+		if (w->reg >= 0 && dapm_has_regs(w->dapm)) {
 			val = dapm_read(w->dapm, w->reg);
 			val = val >> w->shift;
 			val &= w->mask;
@@ -3442,7 +3465,8 @@ int snd_soc_dapm_get_volsw(struct snd_kcontrol *kcontrol,
 	unsigned int reg_val, val, rval = 0;
 
 	snd_soc_dapm_mutex_lock(dapm);
-	if (dapm_kcontrol_is_powered(kcontrol) && reg != SND_SOC_NOPM) {
+	if (dapm_kcontrol_is_powered(kcontrol) && reg != SND_SOC_NOPM &&
+	    dapm_has_regs(dapm)) {
 		reg_val = dapm_read(dapm, reg);
 		val = (reg_val >> shift) & mask;
 
@@ -3527,7 +3551,7 @@ int snd_soc_dapm_put_volsw(struct snd_kcontrol *kcontrol,
 			 kcontrol->id.name);
 	change = dapm_kcontrol_set_value(kcontrol, val | (rval << width));
 
-	if (reg != SND_SOC_NOPM) {
+	if (reg != SND_SOC_NOPM && dapm_has_regs(dapm)) {
 		val = val << shift;
 		rval = rval << mc->rshift;
 
@@ -3582,7 +3606,8 @@ int snd_soc_dapm_get_enum_double(struct snd_kcontrol *kcontrol,
 	unsigned int reg_val, val;
 
 	snd_soc_dapm_mutex_lock(dapm);
-	if (e->reg != SND_SOC_NOPM && dapm_kcontrol_is_powered(kcontrol)) {
+	if (e->reg != SND_SOC_NOPM && dapm_kcontrol_is_powered(kcontrol) &&
+	    dapm_has_regs(dapm)) {
 		reg_val = dapm_read(dapm, e->reg);
 	} else {
 		reg_val = snd_soc_dapm_kcontrol_get_value(kcontrol);
@@ -3639,7 +3664,7 @@ int snd_soc_dapm_put_enum_double(struct snd_kcontrol *kcontrol,
 
 	change = dapm_kcontrol_set_value(kcontrol, val);
 
-	if (e->reg != SND_SOC_NOPM)
+	if (e->reg != SND_SOC_NOPM && dapm_has_regs(dapm))
 		reg_change = dapm_test_bits(dapm, e->reg, mask, val);
 
 	if (change || reg_change) {
