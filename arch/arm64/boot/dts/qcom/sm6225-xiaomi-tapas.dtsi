@@ -61,7 +61,7 @@
 
 		framebuffer0: framebuffer@5c000000 {
 			compatible = "simple-framebuffer";
-			format = "a8b8g8r8";
+			format = "a8r8g8b8";
 			height = <0x960>;
 			reg = <0x00 0x5c000000 0x00 0xf00000>;
 			status = "okay";
