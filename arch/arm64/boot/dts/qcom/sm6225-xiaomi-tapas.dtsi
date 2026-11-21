@@ -578,7 +578,7 @@
 	status = "okay";
 
 	touchscreen@38 {
-		compatible = "focaltech,ft3519", "focaltech,ft3518";
+		compatible = "focaltech,ft3519";
 		reg = <0x38>;
 		interrupt-parent = <&tlmm>;
 		interrupts = <80 IRQ_TYPE_EDGE_FALLING>;
