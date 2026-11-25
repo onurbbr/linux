@@ -1209,6 +1209,17 @@ config CHARGER_SC8551
 	  battery at a higher current, and reports the protection and ADC
 	  status of both the input and the battery side.
 
+config CHARGER_LN8000
+	tristate "Lionsemi LN8000 divider charger driver"
+	depends on I2C
+	help
+	  Say Y to enable support for the Lionsemi LN8000 battery charge
+	  pump. Like the SC8551 it doubles the USB input voltage, and it
+	  reports the protection and ADC status of both the input and the
+	  battery side. Exactly one of the two pumps is populated on a
+	  given board; both drivers read the chip id at probe time and
+	  step aside when it does not match.
+
 
 config MACSMC_POWER
 	tristate "Apple SMC Battery and Power Driver"

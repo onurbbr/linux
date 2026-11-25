@@ -1383,12 +1383,8 @@
 
 &i2c1 {
 	/*
-	 * The board carries a second charge pump beside the SC8551: a Lionsemi
-	 * LN8000 on the same bus, wired to the same interrupt line, and only
-	 * one of the two is populated depending on the build. This unit has the
-	 * SC8551 and mainline has no driver for the LN8000, so the node is
-	 * described for completeness and left disabled. The limits below are
-	 * the ones the vendor programming sequence leaves in the part.
+	 * Lionsemi LN8000, at 0x51. The limits below are the ones the vendor
+	 * programming sequence leaves in the part.
 	 */
 	ln8000_charger@51 {
 		compatible = "lionsemi,ln8000-master";
@@ -1396,6 +1392,8 @@
 
 		interrupt-parent = <&tlmm>;
 		interrupts = <84 IRQ_TYPE_EDGE_FALLING>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&chargepump_int_default>;
 
 		ln8000_charger,bat-ovp-threshold = <4550>;
 		ln8000_charger,bat-ovp-alarm-threshold = <4525>;
@@ -1409,7 +1407,7 @@
 		ln8000_charger,tbus-mon-disable;
 		ln8000_charger,tbat-mon-disable;
 
-		status = "disabled";
+		status = "okay";
 	};
 
 	charger@66 {
@@ -1418,7 +1416,7 @@
 		interrupt-parent = <&tlmm>;
 		interrupts = <84 IRQ_TYPE_EDGE_FALLING>;
 		pinctrl-names = "default";
-		pinctrl-0 = <&sc8551_int_default>;
+		pinctrl-0 = <&chargepump_int_default>;
 		/*
 		 * The thermistor monitors stay enabled.  The boolean
 		 * southchip,bat-therm-disable and bus-therm-disable properties
@@ -1446,7 +1444,11 @@
 };
 
 &tlmm {
-	sc8551_int_default: sc8551-int-default-state {
+	/*
+	 * GPIO84 is the open-drain interrupt of whichever pump is fitted, so
+	 * the state is named after the role rather than after one of the parts.
+	 */
+	chargepump_int_default: chargepump-int-default-state {
 		pins = "gpio84";
 		function = "gpio";
 		drive-strength = <2>;

@@ -995,6 +995,8 @@ patternProperties:
     description: Linux-specific binding
   "^linx,.*":
     description: Linx Technologies
+  "^lionsemi,.*":
+    description: Lionsemi Semiconductor
   "^liontron,.*":
     description: Shenzhen Liontron Technology Co., Ltd
   "^liteon,.*":

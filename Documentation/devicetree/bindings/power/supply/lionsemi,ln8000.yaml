@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/lionsemi,ln8000.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: LIONSEMI LN8000 switched-capacitor battery charger
+
+description: |
+  The LN8000 is an I2C controlled switched-capacitor battery charger used
+  for high-power direct charging alongside a main buck charger.
+
+maintainers:
+  - Onur BÜBER <onurbuber@engineer.com>
+
+allOf:
+  - $ref: power-supply.yaml#
+
+properties:
+  compatible:
+    enum:
+      - lionsemi,ln8000
+      - lionsemi,ln8000-master
+      - lionsemi,ln8000-slave
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  irqb-gpios:
+    maxItems: 1
+    description: Optional interrupt GPIO when no interrupt is described
+
+  ln8000_charger,irq_index:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Interrupt index when client->irq is not populated
+
+  ln8000_charger,bat-ovp-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery over-voltage protection threshold in millivolts
+
+  ln8000_charger,bat-ovp-alarm-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery over-voltage alarm threshold in millivolts
+
+  ln8000_charger,bus-ovp-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Bus over-voltage protection threshold in millivolts
+
+  ln8000_charger,bus-ovp-alarm-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Bus over-voltage alarm threshold in millivolts
+
+  ln8000_charger,bus-ocp-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Bus over-current protection threshold in milliamperes
+
+  ln8000_charger,bus-ocp-alarm-threshold:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Bus over-current alarm threshold in milliamperes
+
+  ln8000_charger,ntc-alarm-cfg:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: NTC thermistor alarm configuration code
+
+  ln8000_charger,ext_ovp_ctrl:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: External over-voltage control configuration
+
+  ln8000_charger,vbat-ovp-disable:
+    type: boolean
+    description: Disable battery over-voltage protection
+
+  ln8000_charger,iin-ocp-disable:
+    type: boolean
+    description: Disable input over-current protection
+
+  ln8000_charger,tbus-mon-disable:
+    type: boolean
+    description: Disable bus thermistor monitoring
+
+  ln8000_charger,tbat-mon-disable:
+    type: boolean
+    description: Disable battery thermistor monitoring
+
+  ln8000_charger,tdie-prot-disable:
+    type: boolean
+    description: Disable die over-temperature protection
+
+required:
+  - compatible
+  - reg
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        charger@51 {
+            compatible = "lionsemi,ln8000-master";
+            reg = <0x51>;
+            interrupt-parent = <&tlmm>;
+            interrupts = <84 IRQ_TYPE_EDGE_FALLING>;
+            ln8000_charger,bat-ovp-threshold = <4550>;
+            ln8000_charger,bat-ovp-alarm-threshold = <4525>;
+            ln8000_charger,bus-ovp-threshold = <13000>;
+            ln8000_charger,bus-ovp-alarm-threshold = <11000>;
+            ln8000_charger,bus-ocp-threshold = <3750>;
+            ln8000_charger,bus-ocp-alarm-threshold = <3500>;
+            ln8000_charger,ntc-alarm-cfg = <226>;
+            ln8000_charger,ext_ovp_ctrl = <0>;
+        };
+    };
+...
