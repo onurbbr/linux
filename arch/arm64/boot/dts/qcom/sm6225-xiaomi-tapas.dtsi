@@ -1419,8 +1419,14 @@
 		interrupts = <84 IRQ_TYPE_EDGE_FALLING>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&sc8551_int_default>;
-		southchip,bat-therm-disable;
-		southchip,bus-therm-disable;
+		/*
+		 * The thermistor monitors stay enabled.  The boolean
+		 * southchip,bat-therm-disable and bus-therm-disable properties
+		 * are inherited from the vendor tree, which spelled them as
+		 * "= <0>"; drivers/power/supply/sc8551_charger.c reads them
+		 * with of_property_read_bool(), so their mere presence turns
+		 * both monitors off.  Leave them out.
+		 */
 		southchip,bat-ovp-threshold-microvolt = <4525000>;
 		southchip,bat-ovp-alarm-threshold-microvolt = <4400000>;
 		southchip,bat-ocp-threshold-microamp = <8000000>;
