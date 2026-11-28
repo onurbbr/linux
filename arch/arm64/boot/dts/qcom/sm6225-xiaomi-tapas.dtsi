@@ -574,6 +574,30 @@
 	status = "okay";
 };
 
+/*
+ * The infrared blaster hangs off QUP0 as an SPI device with chip select 1,
+ * the way the vendor reference design describes it: a write-only LED with no
+ * register of its own, clocked at 1 MHz with the clock idle high.  The vendor
+ * node has no regulator and no enable pin, so none is described here either;
+ * the driver tolerates the missing supply.
+ *
+ * QUP0 can be either SPI or I2C and the two share the same four pads, so this
+ * choice takes the serial engine away from i2c0.  Nothing on these boards
+ * uses i2c0: the only node that ever described a device there is the NFC
+ * controller, which is disabled and, on the topaz, is actually wired to a
+ * different serial engine altogether.
+ */
+&spi0 {
+	status = "okay";
+
+	ir@1 {
+		compatible = "lc,ir-spi";
+		reg = <1>;
+		spi-max-frequency = <1000000>;
+		spi-cpol;
+	};
+};
+
 &i2c2 {
 	status = "okay";
 

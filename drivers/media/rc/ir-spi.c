@@ -169,12 +169,20 @@ static int ir_spi_probe(struct spi_device *spi)
 
 static const struct of_device_id ir_spi_of_match[] = {
 	{ .compatible = "ir-spi-led" },
+	/*
+	 * The Qualcomm reference designs for this platform describe the same
+	 * LED with a vendor compatible and nothing else beyond the SPI
+	 * frequency and clock polarity, so the generic driver is a drop-in
+	 * for it: the part is write-only and has no register of its own.
+	 */
+	{ .compatible = "lc,ir-spi" },
 	{}
 };
 MODULE_DEVICE_TABLE(of, ir_spi_of_match);
 
 static const struct spi_device_id ir_spi_ids[] = {
 	{ "ir-spi-led" },
+	{ "ir-spi" },
 	{}
 };
 MODULE_DEVICE_TABLE(spi, ir_spi_ids);

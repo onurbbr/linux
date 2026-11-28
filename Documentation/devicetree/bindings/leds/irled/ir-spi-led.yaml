@@ -18,7 +18,9 @@ allOf:
 
 properties:
   compatible:
-    const: ir-spi-led
+    oneOf:
+      - const: ir-spi-led
+      - const: lc,ir-spi
 
   reg:
     maxItems: 1

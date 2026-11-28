@@ -955,6 +955,8 @@ patternProperties:
     description: Lattice Semiconductor
   "^lckfb,.*":
     description: Shenzhen JLC Technology Group Co., Ltd.
+  "^lc,.*":
+    description: LC Technology
   "^lctech,.*":
     description: Shenzen LC Technology Co., Ltd.
   "^leadtek,.*":
