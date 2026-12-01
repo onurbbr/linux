@@ -431,7 +431,7 @@ static const struct cci_reg_sequence s5kjn1_4080x3072_30fps_mode[] = {
 	{ CCI_REG16(0x0816), 0x1c00 },
 };
 
-static const struct cci_reg_sequence s5kjn1_8160x6144_10fps_mode[] = {
+static const struct cci_reg_sequence s5kjn1_8160x6144_10fps_mode[] __maybe_unused = {
 	{ CCI_REG16(0x6028), 0x2400 },
 	{ CCI_REG16(0x602a), 0x1a28 },
 	{ CCI_REG16(0x6f12), 0x4c00 },
@@ -727,6 +727,16 @@ static const struct s5kjn1_mode s5kjn1_supported_modes[] = {
 			.num_regs = ARRAY_SIZE(s5kjn1_4080x3072_30fps_mode),
 		},
 	},
+#if 0
+	/*
+	 * The full readout is not offered.  It is the largest mode in the
+	 * list, so the simple pipeline picks it by default, and a single
+	 * frame then needs roughly 62 MB as it comes off the sensor and
+	 * 200 MB once the ISP has turned it into RGB.  Streaming it has
+	 * been seen to take the machine down within seconds, while the
+	 * binned mode below runs without trouble.  The register sequence
+	 * is kept so the mode can be brought back once it works.
+	 */
 	{
 		.width = 8160,
 		.height = 6144,
@@ -739,6 +749,7 @@ static const struct s5kjn1_mode s5kjn1_supported_modes[] = {
 			.num_regs = ARRAY_SIZE(s5kjn1_8160x6144_10fps_mode),
 		},
 	},
+#endif
 };
 
 static int s5kjn1_set_ctrl(struct v4l2_ctrl *ctrl)
