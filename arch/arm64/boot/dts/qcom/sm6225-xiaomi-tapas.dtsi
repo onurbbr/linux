@@ -829,6 +829,16 @@
 		ti,enable-auto-dpdm;
 		ti,enable-termination;
 
+		/*
+		 * Leave the chip alone at probe time.  Its reset brings the
+		 * OTG boost back to the powered default, so the phone would
+		 * start driving VBUS at whatever is on the Type-C port - the
+		 * fastboot host, for instance.  The bootloader has already
+		 * set the part up, and the driver writes every register it
+		 * cares about afterwards anyway.
+		 */
+		linux,skip-reset;
+
 		/* GPIO66: USB D+/D- switch (downstream confirmed) */
 		usb-switch-gpios = <&tlmm 66 GPIO_ACTIVE_HIGH>;
 		status = "okay";
