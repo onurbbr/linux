@@ -77,6 +77,23 @@ config TRUSTED_KEYS_PKWM
 	help
 	  Enable use of IBM PowerVM Key Wrapping Module (PKWM) as a trusted key backend.
 
+config TRUSTED_KEYS_QSEECOM
+	bool "QSEECOM-based trusted keys"
+	depends on TRUSTED_KEYS
+	depends on QCOM_QSEECOM_KEYMASTER64
+	depends on !CPU_BIG_ENDIAN
+	select HAVE_TRUSTED_KEYS_DEBUG
+	select HAVE_TRUSTED_KEYS
+	select CRYPTO_AEAD
+	select CRYPTO_GCM
+	select CRYPTO_AES
+	select CRYPTO_SHA256
+	help
+	  Enable use of the Qualcomm Secure Execution Environment (QSEE) as
+	  trusted key backend. Sealed blobs are encrypted with a key that is
+	  derived from a device bound secret provided by TrustZone, so they
+	  can only be unsealed by the same device.
+
 if !HAVE_TRUSTED_KEYS
 	comment "No trust source selected!"
 endif

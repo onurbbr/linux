@@ -19,7 +19,13 @@
 
 #define MIN_KEY_SIZE			32
 #define MAX_KEY_SIZE			128
-#if IS_ENABLED(CONFIG_TRUSTED_KEYS_PKWM)
+/*
+ * A sealed blob holds whatever the backend produces.  The QSEECOM backend
+ * keeps an opaque Keymaster keyblob inside it, so it needs the larger budget
+ * for the same reason the PKWM backend does.
+ */
+#if IS_ENABLED(CONFIG_TRUSTED_KEYS_PKWM) || \
+	IS_ENABLED(CONFIG_TRUSTED_KEYS_QSEECOM)
 #define MAX_BLOB_SIZE			1152
 #else
 #define MAX_BLOB_SIZE                   512

@@ -13,6 +13,7 @@
 #include <keys/trusted_dcp.h>
 #include <keys/trusted_tpm.h>
 #include <keys/trusted_pkwm.h>
+#include <keys/trusted_qseecom.h>
 #include <linux/capability.h>
 #include <linux/err.h>
 #include <linux/hex.h>
@@ -56,6 +57,9 @@ static const struct trusted_key_source trusted_key_sources[] = {
 #endif
 #if defined(CONFIG_TRUSTED_KEYS_PKWM)
 	{ "pkwm", &pkwm_trusted_key_ops },
+#endif
+#if defined(CONFIG_TRUSTED_KEYS_QSEECOM)
+	{ "qseecom", &trusted_key_qseecom_ops },
 #endif
 };
 
