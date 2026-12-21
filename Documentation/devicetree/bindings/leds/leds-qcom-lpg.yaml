@@ -23,6 +23,7 @@ properties:
   compatible:
     oneOf:
       - enum:
+          - qcom,pm6125-pwm
           - qcom,pm660l-lpg
           - qcom,pm8150b-lpg
           - qcom,pm8150l-lpg
@@ -150,6 +151,7 @@ allOf:
         compatible:
           contains:
             enum:
+              - qcom,pm6125-pwm
               - qcom,pm660l-lpg
               - qcom,pm8150b-lpg
               - qcom,pm8150l-lpg
