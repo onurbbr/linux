@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * Copyright (c) 2026, SCOS100 <hsc100zz@gmail.com>
+ *
+ * Xiaomi Redmi Note 11 (NFC) - board id 0x30022.
+ */
+
+/dts-v1/;
+
+#include "sm6225-xiaomi-spes.dtsi"
+
+/ {
+	model = "Xiaomi Redmi Note 11 (NFC)";
+	compatible = "xiaomi,spesn", "qcom,sm6225";
+	chassis-type = "handset";
+
+	/* required for bootloader to select correct board */
+	qcom,msm-id = <518 0x10000>;
+	qcom,board-id = <0x30022 0>;
+	qcom,pmic-id = <0x2d 0x0 0x0 0x0>;
+
+	vibrator {
+		compatible = "pwm-vibrator";
+		pwms = <&pm6125_pwm 0 1000000>;
+		pwm-names = "enable";
+		enable-gpios = <&tlmm 36 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&pwm_out_default>;
+		pinctrl-names = "default";
+		status = "okay";
+	};
+
+	cam_sensor_tfe_cphy_rx_clock_source: regulator-cam-sensor-tfe-cphy-rx-clock-source {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "cam_sensor_tfe_cphy_rx_clock_source";
+		regulator-always-on;
+		clocks = <&gcc GCC_CAMSS_TFE_CPHY_RX_CLK_SRC>;
+		assigned-clocks = <&gcc GCC_CAMSS_TFE_CPHY_RX_CLK_SRC>;
+		assigned-clock-rates = <0xf424000>;
+	};
+
+	cam_sensor_tfe0_clock_source: regulator-cam-sensor-tfe0-clock-source {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "cam_sensor_tfe0_clock_source";
+		regulator-always-on;
+		regulator-boot-on;
+		clocks = <&gcc GCC_CAMSS_TFE_0_CLK_SRC>;
+		assigned-clocks = <&gcc GCC_CAMSS_TFE_0_CLK_SRC>;
+		assigned-clock-rates = <0x11e1a300>;
+	};
+
+	cam_sensor_tfe1_clock_source: regulator-cam-sensor-tfe1-clock-source {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "cam_sensor_tfe1_clock_source";
+		regulator-always-on;
+		regulator-boot-on;
+		clocks = <&gcc GCC_CAMSS_TFE_1_CLK_SRC>;
+		assigned-clocks = <&gcc GCC_CAMSS_TFE_1_CLK_SRC>;
+		assigned-clock-rates = <0x11e1a300>;
+	};
+
+	cam_sensor_tfe2_clock_source: regulator-cam-sensor-tfe2-clock-source {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "cam_sensor_tfe2_clock_source";
+		regulator-always-on;
+		regulator-boot-on;
+		clocks = <&gcc GCC_CAMSS_TFE_2_CLK_SRC>;
+		assigned-clocks = <&gcc GCC_CAMSS_TFE_2_CLK_SRC>;
+		assigned-clock-rates = <0x11e1a300>;
+	};
+
+	cam_sensor_mclk_gpio: regulator-cam-sensor-mclk {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_sensor_mclk_gpio";
+		regulator-always-on;
+		regulator-boot-on;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_sensor_mclk0_default &cam_sensor_mclk1_default
+			     &cam_sensor_mclk2_default &cam_sensor_mclk3_default>;
+	};
+
+	cam_sensor_mclk0_clock: regulator-cam-sensor-mclk0-clock {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "cam_sensor_mclk0_clock";
+		regulator-always-on;
+		regulator-boot-on;
+
+		clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
+
+		assigned-clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
+		assigned-clock-rates = <24000000>;
+	};
+
+	cam_sensor_mclk1_clock: regulator-cam-sensor-mclk1-clock {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "cam_sensor_mclk1_clock";
+		regulator-always-on;
+		regulator-boot-on;
+
+		clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
+
+		assigned-clocks = <&gcc GCC_CAMSS_MCLK1_CLK>;
+		assigned-clock-rates = <19200000>;
+	};
+
+	cam_sensor_mclk2_clock: regulator-cam-sensor-mclk2-clock {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "cam_sensor_mclk2_clock";
+		regulator-always-on;
+		regulator-boot-on;
+
+		clocks = <&gcc GCC_CAMSS_MCLK2_CLK>;
+
+		assigned-clocks = <&gcc GCC_CAMSS_MCLK2_CLK>;
+		assigned-clock-rates = <19200000>;
+	};
+
+	cam_sensor_mclk3_clock: regulator-cam-sensor-mclk3-clock {
+		compatible = "regulator-fixed-clock";
+		regulator-name = "cam_sensor_mclk3_clock";
+		regulator-always-on;
+		regulator-boot-on;
+
+		clocks = <&gcc GCC_CAMSS_MCLK3_CLK>;
+
+		assigned-clocks = <&gcc GCC_CAMSS_MCLK3_CLK>;
+		assigned-clock-rates = <19200000>;
+	};
+
+	cam_sensor_vaf_rear0: regulator-cam-sensor-vaf-rear0 {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_sensor_vaf_rear0";
+		gpio = <&tlmm 102 0>;
+		enable-active-high;
+		regulator-always-on;
+		regulator-boot-on;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_sensor_rear0_vaf_default>;
+	};
+
+	cam_sensor_rear23_vio: regulator-cam-sensor-rear23-vio {
+		compatible = "regulator-fixed";
+		regulator-name = "cam_sensor_rear23_vio";
+		gpio = <&tlmm 66 0>;
+		enable-active-high;
+		regulator-always-on;
+		regulator-boot-on;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam_sensor_rear23_vio_default>;
+	};
+
+};
+
+&pm6125_gpios {
+	pwm_out_default: pwm-out-default-state {
+		bias-disable;
+		drive-push-pull;
+		function = "func1";
+		output-low;
+		pins = "gpio8";
+		power-source = <0x00>;
+		qcom,drive-strength = <0x03>;
+	};
+};
+
+&tlmm {
+	nfc_default: nfc-default-state {
+		pins = "gpio69";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	vibrator_enable_default: vibrator-enable-default-state {
+		pins = "gpio36";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	cam_sensor_mclk0_default: cam-sensor-mclk0-default-state {
+		pins = "gpio20";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_sensor_mclk1_default: cam-sensor-mclk1-default-state {
+		pins = "gpio21";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_sensor_mclk2_default: cam-sensor-mclk2-default-state {
+		pins = "gpio27";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_sensor_mclk3_default: cam-sensor-mclk3-default-state {
+		pins = "gpio28";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_sensor_rear0_reset_default: cam-sensor-rear0-reset-default-state {
+		pins = "gpio18";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_sensor_rear0_vaf_default: cam-sensor-rear0-vaf-default-state {
+		pins = "gpio102";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
+	cam_sensor_rear23_vio_default: cam-sensor-rear23-vio-default-state {
+		pins = "gpio66";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	wl2866d_default: wl2866d-default-state {
+		pins = "gpio26";
+		function = "gpio";
+		bias-pull-up;
+		drive-strength = <0x02>;
+		output-high;
+	};
+
+	fp_default_state: fp-default-state {
+		irq-pins {
+			pins = "gpio83";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+
+		reset-pins {
+			pins = "gpio104";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		pwr-pins {
+			pins = "gpio100";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+};
+
+&i2c1 {
+	wl2866d: pmic@28 {
+		compatible = "willsemi,wl2866d";
+		reg = <0x28>;
+		enable-gpios = <&tlmm 26 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&wl2866d_default>;
+		pinctrl-names = "default";
+
+		regulators {
+			wl2866d_dvdd1: dvdd1 {
+				regulator-name = "dvdd1";
+				regulator-min-microvolt = <1050000>;
+				regulator-max-microvolt = <1200000>;
+				regulator-always-on;
+			};
+
+			wl2866d_dvdd2: dvdd2 {
+				regulator-name = "dvdd2";
+				regulator-min-microvolt = <1050000>;
+				regulator-max-microvolt = <1050000>;
+				regulator-always-on;
+			};
+
+			wl2866d_avdd1: avdd1 {
+				regulator-name = "avdd1";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+				regulator-always-on;
+			};
+
+			wl2866d_avdd2: avdd2 {
+				regulator-name = "avdd2";
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
+				regulator-always-on;
+			};
+		};
+	};
+};
+
+&spi0 {
+	status = "okay";
+
+	ir-spi@1 {
+		compatible = "ir-spi-led";
+		reg = <1>;
+		spi-max-frequency = <1000000>;
+	};
+};
+
+&i2c4 {
+	status = "okay";
+
+	nfc@8 {
+		compatible = "st,st21nfca-i2c";
+		reg = <0x08>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <70 IRQ_TYPE_LEVEL_HIGH>;
+		enable-gpios = <&tlmm 69 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&nfc_default>;
+
+		ese-present;
+	};
+};
+
+&cci {
+	status = "okay";
+};
+
+&cci_i2c0 {
+	camera@10 {
+		compatible = "samsung,s5kjn1";
+		reg = <0x10>;
+
+		pinctrl-0 = <&cam_sensor_rear0_reset_default>;
+		pinctrl-names = "default";
+
+		reset-gpios = <&tlmm 18 GPIO_ACTIVE_LOW>;
+
+		vdda-supply  = <&wl2866d_avdd1>;   /* 2800 mV analog */
+		vddd-supply  = <&wl2866d_dvdd2>;   /* 1050 mV digital */
+		afvdd-supply = <&wl2866d_avdd2>;   /* 2800 mV autofocus */
+
+		clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
+		assigned-clocks = <&gcc GCC_CAMSS_MCLK0_CLK>;
+		assigned-clock-rates = <24000000>;
+
+		port {
+			s5kjn1_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64 <700000000>;
+				remote-endpoint = <&csiphy0_ep>;
+			};
+		};
+	};
+};
+
+&camss {
+	status = "okay";
+
+	ports {
+		port@0 {
+			csiphy0_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				remote-endpoint = <&s5kjn1_ep>;
+			};
+		};
+	};
+};
+
+&venus {
+	status = "okay";
+};
+
+&qseecom_loader {
+	goodixfp: app {
+		compatible = "goodix,tz-fingerprint";
+		firmware-name = "qcom/sm6225/goodixfp.mbn";
+		qcom,app-name = "goodixfp";
+		interrupt-parent = <&tlmm>;
+		interrupts = <83 IRQ_TYPE_EDGE_RISING>;
+		reset-gpios = <&tlmm 104 GPIO_ACTIVE_LOW>;
+		enable-gpios = <&tlmm 100 GPIO_ACTIVE_HIGH>;
+		vcc-ana-supply = <&pm6125_l9>;
+		vcc-spi-supply = <&pm6125_l9>;
+		vdd-io-supply = <&pm6125_l9>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&fp_default_state>;
+	};
+};
+
+&pm6125_pwm {
+	status = "okay";
+};

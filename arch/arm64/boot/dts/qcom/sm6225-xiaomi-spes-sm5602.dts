@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+/*
+ * Copyright (c) 2026, SCOS100 <hsc100zz@gmail.com>
+ *
+ * Xiaomi Redmi Note 11 (SM5602) - board id 0x40022.
+ */
+
+/dts-v1/;
+
+#include "sm6225-xiaomi-spes.dtsi"
+
+/ {
+	model = "Xiaomi Redmi Note 11 (SM5602)";
+	compatible = "xiaomi,spes", "qcom,sm6225";
+	chassis-type = "handset";
+
+	/* required for bootloader to select correct board */
+	qcom,msm-id = <518 0x10000>;
+	qcom,board-id = <0x40022 0>;
+	qcom,pmic-id = <0x2d 0x0 0x0 0x0>;
+};
+
+&bluetooth {
+	compatible = "qcom,wcn3990-bt";
+};

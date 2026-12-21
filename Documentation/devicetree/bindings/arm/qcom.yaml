@@ -1087,6 +1087,9 @@ properties:
 
       - items:
           - enum:
+              - xiaomi,spes
+              - xiaomi,spesn
+              - xiaomi,spes-sm5602
               - xiaomi,tapas
               - xiaomi,topaz
           - const: qcom,sm6225
