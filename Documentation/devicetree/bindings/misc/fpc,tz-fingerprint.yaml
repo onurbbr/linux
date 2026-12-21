@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/fpc,tz-fingerprint.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: FPC1020 TEE-backed fingerprint sensor
+
+description: |
+  FPC1020 fingerprint sensor whose sensor bus and matching algorithms are
+  owned by a trustlet running in the Qualcomm Secure Execution Environment.
+  The node is a child of the QSEECOM loader node and describes both the
+  firmware image to start and the normal-world power/reset/interrupt lines.
+
+maintainers:
+  - SCOS100 <hsc100zz@gmail.com>
+
+properties:
+  compatible:
+    const: fpc,tz-fingerprint
+
+  firmware-name:
+    description:
+      Firmware image containing the fingerprint trustlet.
+
+  qcom,app-name:
+    $ref: /schemas/types.yaml#/definitions/string
+    description: Name the trusted application is registered under.
+
+  interrupts:
+    maxItems: 1
+
+  reset-gpios:
+    maxItems: 1
+    description: Sensor reset GPIO
+
+  wakeup-source: true
+
+  vdd-ana-supply:
+    description: Analog power supply
+
+  vcc-spi-supply:
+    description: Interface power supply
+
+  vdd-io-supply:
+    description: I/O power supply
+
+required:
+  - compatible
+  - firmware-name
+  - qcom,app-name
+  - interrupts
+  - reset-gpios
+  - vdd-ana-supply
+  - vcc-spi-supply
+  - vdd-io-supply
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    firmware {
+        qseecom: trusted-apps {
+            compatible = "qcom,qseecom-loader";
+
+            fpc1020: app {
+                compatible = "fpc,tz-fingerprint";
+                firmware-name = "qcom/sm6225/fpctzapp.mbn";
+                qcom,app-name = "fpctzapp";
+                interrupt-parent = <&tlmm>;
+                interrupts = <83 IRQ_TYPE_EDGE_RISING>;
+                reset-gpios = <&tlmm 104 GPIO_ACTIVE_HIGH>;
+                wakeup-source;
+                vdd-ana-supply = <&pm6125_l9>;
+                vcc-spi-supply = <&pm6125_l9>;
+                vdd-io-supply = <&pm6125_l9>;
+            };
+        };
+    };
+...

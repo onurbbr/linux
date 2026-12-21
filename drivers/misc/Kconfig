@@ -609,4 +609,11 @@ config GOODIX_FP
 	help
 	  Driver for Goodix fingerprint sensors whose sensor bus is owned by a
 	  trustlet running in the Qualcomm secure execution environment.
+
+config FPC1020_TEE
+	tristate "FPC1020 fingerprint sensor TEE driver"
+	depends on OF && GPIOLIB && REGULATOR
+	help
+	  Driver for FPC1020 fingerprint sensors whose sensor bus is owned by a
+	  trustlet running in the Qualcomm secure execution environment.
 endmenu
