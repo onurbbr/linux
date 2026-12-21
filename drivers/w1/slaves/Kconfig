@@ -167,4 +167,17 @@ config W1_SLAVE_DS28E17
 
 	  If you are unsure, say N.
 
+config W1_SLAVE_DS28E16
+	tristate "Maxim DS28E16 battery authenticator"
+	select CRYPTO_HMAC
+	select CRYPTO_SHA3
+	help
+	  Say Y here if you want to use the Maxim DS28E16 1-Wire battery
+	  authenticator.  The device is accessed through the 1-Wire sysfs
+	  device attributes.
+
+	  This driver is also available as a module. If so, the module
+	  will be called w1_ds28e16.
+
+
 endmenu
