@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/firmware/qcom,qseecom-app.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Qualcomm QSEECOM trusted application
+
+description: |
+  A trusted application running in the Qualcomm Secure Execution Environment
+  (QSEE). The application may be loaded by the parent QSEECOM loader node,
+  and is identified in the secure world by its application name. It may share
+  a memory buffer with the normal world for request and response data.
+
+maintainers:
+  - Konrad Dybcio <konradybcio@kernel.org>
+
+properties:
+  compatible:
+    const: qcom,qseecom-app
+
+  firmware-name:
+    description:
+      Firmware image containing the application, either a squashed .mbn or a
+      .mdt header with its .bNN segments alongside.
+
+  qcom,app-name:
+    $ref: /schemas/types.yaml#/definitions/string
+    description:
+      Name the application is registered under in the secure world. Defaults
+      to the file name stem of firmware-name.
+
+  qcom,shm-size:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    minimum: 8192
+    maximum: 16777216
+    default: 65536
+    description:
+      Size in bytes of the shared memory buffer used for request and response
+      data. Must be at least two pages and at most 16 MiB.
+
+required:
+  - compatible
+  - firmware-name
+
+additionalProperties: false
+
+examples:
+  - |
+    qseecom-loader {
+        compatible = "qcom,qseecom-loader";
+
+        widevine: app {
+            compatible = "qcom,qseecom-app";
+            firmware-name = "qcom/sm6225/widevine.mbn";
+            qcom,app-name = "widevine";
+            qcom,shm-size = <0x100000>;
+        };
+    };
+...

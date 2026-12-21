@@ -289,6 +289,7 @@ Code  Seq#    Include File                                             Comments
 'p'   B1-B3  linux/pps_gen.h                                           LinuxPPS
                                                                        <mailto:giometti@linux.it>
 'q'   00-1F  linux/serio.h
+'q'   20-2F  linux/qseecom-app.h                                       QSEECOM app
 'q'   80-FF  linux/telephony.h                                         Internet PhoneJACK, Internet LineJACK
              linux/ixjuser.h                                           <http://web.archive.org/web/%2A/http://www.quicknet.net>
 'r'   00-1F  linux/msdos_fs.h and fs/fat/dir.c

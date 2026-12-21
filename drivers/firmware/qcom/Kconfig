@@ -63,6 +63,82 @@ config QCOM_QSEECOM
 
 	  Select Y here to enable the QSEECOM interface driver.
 
+config QCOM_QSEECOM_LOADER
+	bool "Qualcomm QSEECOM trusted application loader"
+	depends on QCOM_QSEECOM
+	depends on OF
+	help
+	  Load trusted applications described as children of a
+	  "qcom,qseecom-loader" node from firmware.  Each child device is
+	  created right away and its driver defers until the application has
+	  been started in the secure world.
+
+config QCOM_QSEECOM_APP
+	bool "Generic Qualcomm QSEECOM trusted application driver"
+	depends on QCOM_QSEECOM
+	depends on OF
+	help
+	  Expose a character device (/dev/qseecom-<app>) for trusted
+	  applications described by "qcom,qseecom-app" nodes.  Userspace can
+	  exchange opaque request/response blobs with the application through
+	  it.
+
+config QCOM_QSEECOM_KEYMASTER64
+	bool "Qualcomm QSEECOM Keymaster transport"
+	depends on QCOM_QSEECOM
+	select QCOM_TZMEM
+	help
+	  Transport for applications running in the Qualcomm Secure Execution
+	  Environment: application lookup, request/response exchange and
+	  servicing of listener callbacks. This is what allows in-kernel and
+	  userspace clients to reach the "keymaster64" application, which
+	  implements hardware-backed key sealing.
+
+	  The payload format spoken by an application is version and vendor
+	  specific and is deliberately not handled here. Select Y here to
+	  enable the transport.
+
+config QCOM_QSEECOM_LISTENER_SSD
+	bool "'ssd' listener service"
+	depends on QCOM_QSEECOM
+	default y
+	help
+	  Serve the TrustZone "ssd" listener, which gives secure applications
+	  access to a single block on a raw partition.
+
+config QCOM_QSEECOM_LISTENER_RPMB
+	bool "'rpmb' listener service"
+	depends on QCOM_QSEECOM
+	default y
+	help
+	  Serve the TrustZone "rpmb" listener, which routes authenticated
+	  RPMB frames between secure applications and the RPMB stack.
+
+config QCOM_QSEECOM_LISTENER_SFS
+	bool "'sfs' listener service"
+	depends on QCOM_QSEECOM
+	default y
+	help
+	  Serve the TrustZone "sfs" listener, which gives secure applications
+	  a POSIX file API below a directory controlled by the non-secure
+	  world.
+
+config QCOM_QSEECOM_LISTENER_PRNG
+	bool "'prng' listener service"
+	depends on QCOM_QSEECOM
+	default y
+	help
+	  Serve the TrustZone "prng" listener, through which secure
+	  applications obtain random bytes for key material.
+
+config QCOM_QSEECOM_LISTENER_TIME
+	bool "'time' listener service"
+	depends on QCOM_QSEECOM
+	default y
+	help
+	  Serve the TrustZone "time" listener, through which secure
+	  applications obtain wall-clock time.
+
 config QCOM_QSEECOM_UEFISECAPP
 	bool "Qualcomm SEE UEFI Secure App client driver"
 	depends on QCOM_QSEECOM

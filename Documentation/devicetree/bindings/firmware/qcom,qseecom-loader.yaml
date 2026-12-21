@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/firmware/qcom,qseecom-loader.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Qualcomm QSEECOM trusted application loader
+
+description: |
+  The Qualcomm Secure Execution Environment (QSEE) runs trusted applications
+  in the secure world. Some applications are started by the boot firmware and
+  are found by name, while others have to be loaded by the normal world from
+  a firmware image before they can be used.
+
+  There is no bus to describe the devices behind such an application: the
+  trustlet owns the peripheral bus and performs the device I/O in the secure
+  world, while the normal world only provides power, resets, interrupts and
+  the firmware image. Child nodes describe the trusted applications to load,
+  including the firmware image and the application name.
+
+maintainers:
+  - Konrad Dybcio <konradybcio@kernel.org>
+
+properties:
+  compatible:
+    const: qcom,qseecom-loader
+
+required:
+  - compatible
+
+additionalProperties:
+  type: object
+  required:
+    - compatible
+    - firmware-name
+  properties:
+    compatible: true
+    firmware-name: true
+    qcom,app-name:
+      $ref: /schemas/types.yaml#/definitions/string
+      description: Name the trusted application is registered under.
+
+examples:
+  - |
+    qseecom-loader {
+        compatible = "qcom,qseecom-loader";
+
+        widevine: app {
+            compatible = "qcom,qseecom-app";
+            firmware-name = "qcom/sm6225/widevine.mbn";
+            qcom,app-name = "widevine";
+        };
+    };
+...
