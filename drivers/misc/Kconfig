@@ -601,4 +601,12 @@ source "drivers/misc/keba/Kconfig"
 source "drivers/misc/amd-sbi/Kconfig"
 source "drivers/misc/rp1/Kconfig"
 source "drivers/misc/issei/Kconfig"
+
+
+config GOODIX_FP
+	tristate "Goodix fingerprint sensor TEE driver"
+	depends on OF && GPIOLIB && REGULATOR && NET
+	help
+	  Driver for Goodix fingerprint sensors whose sensor bus is owned by a
+	  trustlet running in the Qualcomm secure execution environment.
 endmenu
