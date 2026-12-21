@@ -143,6 +143,22 @@ int qcom_scm_shm_bridge_delete(u64 handle);
 int qcom_scm_qseecom_app_get_id(const char *app_name, u32 *app_id);
 int qcom_scm_qseecom_app_send(u32 app_id, void *req, size_t req_size,
 			      void *rsp, size_t rsp_size);
+int qcom_scm_qseecom_app_send_ex(u32 app_id, void *req, size_t req_size,
+				 void *rsp, size_t rsp_size,
+				 u32 *listener_id, u32 *session_id);
+int qcom_scm_qseecom_app_start(u32 mdt_len, u32 img_len, void *image);
+int qcom_scm_qseecom_app_shutdown(u32 app_id);
+int qcom_scm_qseecom_load_external_image(u32 img_len, void *image);
+int qcom_scm_qseecom_register_listener(u32 listener_id, phys_addr_t sb_phys,
+				       u32 sb_len);
+int qcom_scm_qseecom_deregister_listener(u32 listener_id);
+int qcom_scm_qseecom_send_listener_response(u32 listener_id, u32 status);
+int qcom_scm_qseecom_send_listener_response_ex(u32 listener_id, u32 status,
+					       u32 *next_listener,
+					       u32 *next_session);
+int qcom_scm_qseecom_continue_blocked_request_ex(u32 id, u32 *listener_id,
+						 u32 *session_id);
+int qcom_scm_qseecom_continue_blocked_request(u32 id);
 
 #else /* CONFIG_QCOM_QSEECOM */
 
@@ -154,6 +170,54 @@ static inline int qcom_scm_qseecom_app_get_id(const char *app_name, u32 *app_id)
 static inline int qcom_scm_qseecom_app_send(u32 app_id,
 					    void *req, size_t req_size,
 					    void *rsp, size_t rsp_size)
+{
+	return -EINVAL;
+}
+
+static inline int qcom_scm_qseecom_app_send_ex(u32 app_id,
+					       void *req, size_t req_size,
+					       void *rsp, size_t rsp_size,
+					       u32 *listener_id, u32 *session_id)
+{
+	return -EINVAL;
+}
+
+static inline int qcom_scm_qseecom_app_start(u32 mdt_len, u32 img_len,
+					     void *image)
+{
+	return -EINVAL;
+}
+
+static inline int qcom_scm_qseecom_app_shutdown(u32 app_id)
+{
+	return -EINVAL;
+}
+
+static inline int qcom_scm_qseecom_load_external_image(u32 img_len,
+						       void *image)
+{
+	return -EINVAL;
+}
+
+static inline int qcom_scm_qseecom_register_listener(u32 listener_id,
+						     phys_addr_t sb_phys,
+						     u32 sb_len)
+{
+	return -EINVAL;
+}
+
+static inline int qcom_scm_qseecom_deregister_listener(u32 listener_id)
+{
+	return -EINVAL;
+}
+
+static inline int qcom_scm_qseecom_send_listener_response(u32 listener_id,
+							  u32 status)
+{
+	return -EINVAL;
+}
+
+static inline int qcom_scm_qseecom_continue_blocked_request(u32 id)
 {
 	return -EINVAL;
 }

@@ -111,12 +111,28 @@ enum qcom_scm_qseecom_tz_owner {
 enum qcom_scm_qseecom_tz_svc {
 	QSEECOM_TZ_SVC_APP_ID_PLACEHOLDER	= 0,
 	QSEECOM_TZ_SVC_APP_MGR			= 1,
+	QSEECOM_TZ_SVC_LISTENER			= 2,
+	QSEECOM_TZ_SVC_EXTERNAL			= 3,
 	QSEECOM_TZ_SVC_INFO			= 6,
 };
 
 enum qcom_scm_qseecom_tz_cmd_app {
+	QSEECOM_TZ_CMD_APP_START		= 1,
+	QSEECOM_TZ_CMD_APP_SHUTDOWN		= 2,
 	QSEECOM_TZ_CMD_APP_SEND			= 1,
 	QSEECOM_TZ_CMD_APP_LOOKUP		= 3,
+};
+
+enum qcom_scm_qseecom_tz_cmd_listener {
+	QSEECOM_TZ_CMD_LISTENER_REGISTER	= 1,
+	QSEECOM_TZ_CMD_LISTENER_DEREGISTER	= 2,
+	QSEECOM_TZ_CMD_LISTENER_RESPONSE	= 3,
+	QSEECOM_TZ_CMD_LISTENER_CONTINUE	= 4,
+};
+
+enum qcom_scm_qseecom_tz_cmd_external {
+	QSEECOM_TZ_CMD_EXTERNAL_LOAD		= 1,
+	QSEECOM_TZ_CMD_EXTERNAL_UNLOAD		= 2,
 };
 
 enum qcom_scm_qseecom_tz_cmd_info {
@@ -2068,17 +2084,39 @@ static int qcom_scm_qseecom_call(const struct qcom_scm_desc *desc,
 	}
 
 	/*
-	 * TODO: Handle incomplete and blocked calls:
-	 *
-	 * Incomplete and blocked calls are not supported yet. Some devices
-	 * and/or commands require those, some don't. Let's warn about them
-	 * prominently in case someone attempts to try these commands with a
-	 * device/command combination that isn't supported yet.
+	 * Incomplete and blocked calls are reported to the caller instead of
+	 * being serviced here: they require a listener to be woken up and its
+	 * response to be submitted from a context that is not holding the
+	 * call lock, which only the owner of the listener can coordinate.
 	 */
-	WARN_ON(res->result == QSEECOM_RESULT_INCOMPLETE);
-	WARN_ON(res->result == QSEECOM_RESULT_BLOCKED_ON_LISTENER);
-
 	return 0;
+}
+
+/**
+ * qcom_scm_qseecom_result_to_errno() - Translate a QSEECOM result code.
+ * @res: QSEECOM SCM call response.
+ *
+ * Translates the QSEE OS result reported in @res into a Linux error code. In
+ * particular this distinguishes a listener request that is still pending
+ * (-EAGAIN) from a call that is blocked on a listener (-EBUSY), both of which
+ * have to be resolved by the caller that owns the respective listener.
+ *
+ * Return: Zero on success, negative error code otherwise.
+ */
+static int qcom_scm_qseecom_result_to_errno(const struct qcom_scm_qseecom_resp *res)
+{
+	switch (res->result) {
+	case QSEECOM_RESULT_SUCCESS:
+		return 0;
+	case QSEECOM_RESULT_INCOMPLETE:
+		return -EAGAIN;
+	case QSEECOM_RESULT_BLOCKED_ON_LISTENER:
+		return -EBUSY;
+	case QSEECOM_RESULT_FAILURE:
+		return -ENOENT;
+	default:
+		return -EIO;
+	}
 }
 
 /**
@@ -2213,61 +2251,337 @@ int qcom_scm_qseecom_app_send(u32 app_id, void *req, size_t req_size,
 	if (status)
 		return status;
 
-	if (res.result != QSEECOM_RESULT_SUCCESS)
-		return -EIO;
-
-	return 0;
+	return qcom_scm_qseecom_result_to_errno(&res);
 }
 EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_send);
 
-/*
- * We do not yet support re-entrant calls via the qseecom interface. To prevent
- + any potential issues with this, only allow validated machines for now.
+/**
+ * qcom_scm_qseecom_res_to_errno() - Decode a QSEECOM response.
+ * @res:         QSEECOM SCM call response.
+ * @listener_id: Set to the listener to service, if any.
+ * @session_id:  Set to the session to resume, if any.
+ *
+ * Return: Zero on success, -EAGAIN if a listener request is pending, -EBUSY if
+ * the app is blocked on a listener, another negative error code otherwise.
  */
-static const struct of_device_id qcom_scm_qseecom_allowlist[] __maybe_unused = {
-	{ .compatible = "asus,vivobook-s15" },
-	{ .compatible = "asus,vivobook-s15-x1p4" },
-	{ .compatible = "asus,zenbook-a14-ux3407na" },
-	{ .compatible = "asus,zenbook-a14-ux3407qa" },
-	{ .compatible = "asus,zenbook-a14-ux3407ra" },
-	{ .compatible = "asus,zenbook-a16-ux3607oa" },
-	{ .compatible = "dell,inspiron-14-plus-7441" },
-	{ .compatible = "dell,latitude-7455" },
-	{ .compatible = "dell,xps13-9345" },
-	{ .compatible = "ecs,liva-qc710" },
-	{ .compatible = "honor,magicbook-art-14-snapdragon" },
-	{ .compatible = "hp,elitebook-ultra-g1q" },
-	{ .compatible = "hp,elitebook-x-g2q" },
-	{ .compatible = "hp,omnibook-x14" },
-	{ .compatible = "huawei,gaokun3" },
-	{ .compatible = "lenovo,flex-5g" },
-	{ .compatible = "lenovo,ideacentre-mini-01q8x10" },
-	{ .compatible = "lenovo,thinkbook-16" },
-	{ .compatible = "lenovo,thinkpad-t14s" },
-	{ .compatible = "lenovo,thinkpad-t14s-gen7" },
-	{ .compatible = "lenovo,thinkpad-x13s", },
-	{ .compatible = "lenovo,yoga-slim7x" },
-	{ .compatible = "lenovo,yoga-slim7x-gen11" },
-	{ .compatible = "medion,sprchrgd14s1" },
-	{ .compatible = "microsoft,arcata", },
-	{ .compatible = "microsoft,surface-pro-12in", },
-	{ .compatible = "microsoft,blackrock" },
-	{ .compatible = "microsoft,denali", },
-	{ .compatible = "microsoft,romulus13", },
-	{ .compatible = "microsoft,romulus15", },
-	{ .compatible = "qcom,glymur-crd" },
-	{ .compatible = "qcom,glymur-qcb" },
-	{ .compatible = "qcom,hamoa-iot-evk" },
-	{ .compatible = "qcom,kalambo-crd" },
-	{ .compatible = "qcom,mahua-crd" },
-	{ .compatible = "qcom,purwa-iot-evk" },
-	{ .compatible = "qcom,sc8180x-primus" },
-	{ .compatible = "qcom,x1e001de-devkit" },
-	{ .compatible = "qcom,x1e80100-crd" },
-	{ .compatible = "qcom,x1e80100-qcp" },
-	{ .compatible = "qcom,x1p42100-crd" },
-	{ }
-};
+static int qcom_scm_qseecom_res_to_errno(const struct qcom_scm_qseecom_resp *res,
+					 u32 *listener_id, u32 *session_id)
+{
+	if (listener_id)
+		*listener_id = 0;
+	if (session_id)
+		*session_id = 0;
+
+	switch (res->result) {
+	case QSEECOM_RESULT_SUCCESS:
+		return 0;
+	case QSEECOM_RESULT_INCOMPLETE:
+		if (listener_id)
+			*listener_id = res->data;
+		return -EAGAIN;
+	case QSEECOM_RESULT_BLOCKED_ON_LISTENER:
+		if (listener_id)
+			*listener_id = res->data;
+		if (session_id)
+			*session_id = res->resp_type;
+		return -EBUSY;
+	case QSEECOM_RESULT_FAILURE:
+		return -ENOENT;
+	default:
+		return -EIO;
+	}
+}
+
+/**
+ * qcom_scm_qseecom_app_send_ex() - Send to a QSEE app, reporting listeners.
+ * @app_id:     The ID of the target app.
+ * @req:        Request buffer (must be TZ memory).
+ * @req_size:   Size of the request buffer.
+ * @rsp:        Response buffer (must be TZ memory).
+ * @rsp_size:   Size of the response buffer.
+ * @listener_id: Set to the ID of the listener to service on -EAGAIN or -EBUSY.
+ * @session_id:  Set to the session ID to resume on -EBUSY.
+ *
+ * Same as qcom_scm_qseecom_app_send(), but additionally reports the listener
+ * and session identifiers that a caller needs in order to service a listener
+ * request.  A caller that cannot service listeners should use the plain
+ * variant instead.
+ *
+ * Return: Zero on success, -EAGAIN if a listener request is pending (see
+ * @listener_id), -EBUSY if the app is blocked on a listener (see
+ * @listener_id and @session_id), another negative error code on failure.
+ */
+int qcom_scm_qseecom_app_send_ex(u32 app_id, void *req, size_t req_size,
+				 void *rsp, size_t rsp_size,
+				 u32 *listener_id, u32 *session_id)
+{
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_scm_desc desc = {};
+	int status;
+
+	if (listener_id)
+		*listener_id = 0;
+	if (session_id)
+		*session_id = 0;
+
+	desc.owner = QSEECOM_TZ_OWNER_TZ_APPS;
+	desc.svc = QSEECOM_TZ_SVC_APP_ID_PLACEHOLDER;
+	desc.cmd = QSEECOM_TZ_CMD_APP_SEND;
+	desc.arginfo = QCOM_SCM_ARGS(5, QCOM_SCM_VAL,
+				     QCOM_SCM_RW, QCOM_SCM_VAL,
+				     QCOM_SCM_RW, QCOM_SCM_VAL);
+	desc.args[0] = app_id;
+	desc.args[1] = qcom_tzmem_to_phys(req);
+	desc.args[2] = req_size;
+	desc.args[3] = qcom_tzmem_to_phys(rsp);
+	desc.args[4] = rsp_size;
+
+	status = qcom_scm_qseecom_call(&desc, &res);
+	if (status)
+		return status;
+
+	switch (res.result) {
+	case QSEECOM_RESULT_INCOMPLETE:
+		if (listener_id)
+			*listener_id = res.data;
+		return -EAGAIN;
+	case QSEECOM_RESULT_BLOCKED_ON_LISTENER:
+		/* @resp_type carries the session ID that has to be resumed. */
+		if (listener_id)
+			*listener_id = res.data;
+		if (session_id)
+			*session_id = res.resp_type;
+		return -EBUSY;
+	default:
+		return qcom_scm_qseecom_result_to_errno(&res);
+	}
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_send_ex);
+
+/**
+ * qcom_scm_qseecom_app_load() - Load a QSEE app from an ELF image.
+ * @cmd:      Load command to use, either an application start or an external
+ *            image load.
+ * @mdt_len:  Length of the metadata (ELF header and program headers) part of
+ *            the image.
+ * @img_len:  Length of the segment data part of the image.
+ * @image:    Image buffer. Must be memory allocated via the TZMem allocator.
+ *
+ * Loads a QSEE app from the given image. Both the "split" ELF format (a
+ * metadata image followed by the segment data) and the single-file format are
+ * passed the same way: @mdt_len describes how much of @image is metadata,
+ * @img_len how much is segment data, and the two parts must be contiguous
+ * inside @image.
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+static int qcom_scm_qseecom_app_load(u32 cmd, u32 mdt_len, u32 img_len,
+				     void *image)
+{
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_scm_desc desc = {};
+	int status;
+
+	desc.owner = QSEECOM_TZ_OWNER_QSEE_OS;
+	desc.svc = cmd == QSEECOM_TZ_CMD_EXTERNAL_LOAD ?
+		   QSEECOM_TZ_SVC_EXTERNAL : QSEECOM_TZ_SVC_APP_MGR;
+	desc.cmd = cmd;
+	desc.arginfo = QCOM_SCM_ARGS(3, QCOM_SCM_VAL, QCOM_SCM_VAL,
+				     QCOM_SCM_VAL);
+	desc.args[0] = mdt_len;
+	desc.args[1] = img_len;
+	desc.args[2] = qcom_tzmem_to_phys(image);
+
+	status = qcom_scm_qseecom_call(&desc, &res);
+	if (status)
+		return status;
+
+	return qcom_scm_qseecom_result_to_errno(&res);
+}
+
+/**
+ * qcom_scm_qseecom_app_start() - Start a QSEE app from a split ELF image.
+ * @mdt_len: Length of the metadata part of the image.
+ * @img_len: Length of the segment data part of the image.
+ * @image:   Contiguous image buffer, see qcom_scm_qseecom_app_load().
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+int qcom_scm_qseecom_app_start(u32 mdt_len, u32 img_len, void *image)
+{
+	return qcom_scm_qseecom_app_load(QSEECOM_TZ_CMD_APP_START, mdt_len,
+					 img_len, image);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_start);
+
+/**
+ * qcom_scm_qseecom_load_external_image() - Load a single-file QSEE app image.
+ * @img_len: Length of the image.
+ * @image:   Image buffer, see qcom_scm_qseecom_app_load().
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+int qcom_scm_qseecom_load_external_image(u32 img_len, void *image)
+{
+	return qcom_scm_qseecom_app_load(QSEECOM_TZ_CMD_EXTERNAL_LOAD, img_len,
+					 0, image);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_load_external_image);
+
+/**
+ * qcom_scm_qseecom_app_shutdown() - Shut down a running QSEE app.
+ * @app_id: ID of the app to shut down.
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+int qcom_scm_qseecom_app_shutdown(u32 app_id)
+{
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_scm_desc desc = {};
+	int status;
+
+	desc.owner = QSEECOM_TZ_OWNER_QSEE_OS;
+	desc.svc = QSEECOM_TZ_SVC_APP_MGR;
+	desc.cmd = QSEECOM_TZ_CMD_APP_SHUTDOWN;
+	desc.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL);
+	desc.args[0] = app_id;
+
+	status = qcom_scm_qseecom_call(&desc, &res);
+	if (status)
+		return status;
+
+	return qcom_scm_qseecom_result_to_errno(&res);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_shutdown);
+
+/**
+ * qcom_scm_qseecom_register_listener() - Register a QSEE listener.
+ * @listener_id: ID of the listener to register.
+ * @sb_phys:     Physical address of the shared buffer backing the listener.
+ *                Must be memory allocated via the TZMem allocator.
+ * @sb_len:      Size of the shared buffer.
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+int qcom_scm_qseecom_register_listener(u32 listener_id, phys_addr_t sb_phys,
+				       u32 sb_len)
+{
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_scm_desc desc = {};
+	int status;
+
+	desc.owner = QSEECOM_TZ_OWNER_QSEE_OS;
+	desc.svc = QSEECOM_TZ_SVC_LISTENER;
+	desc.cmd = QSEECOM_TZ_CMD_LISTENER_REGISTER;
+	desc.arginfo = QCOM_SCM_ARGS(3, QCOM_SCM_VAL, QCOM_SCM_RW,
+				     QCOM_SCM_VAL);
+	desc.args[0] = listener_id;
+	desc.args[1] = sb_phys;
+	desc.args[2] = sb_len;
+
+	status = qcom_scm_qseecom_call(&desc, &res);
+	if (status)
+		return status;
+
+	return qcom_scm_qseecom_result_to_errno(&res);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_register_listener);
+
+/**
+ * qcom_scm_qseecom_deregister_listener() - Deregister a QSEE listener.
+ * @listener_id: ID of the listener to deregister.
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+int qcom_scm_qseecom_deregister_listener(u32 listener_id)
+{
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_scm_desc desc = {};
+	int status;
+
+	desc.owner = QSEECOM_TZ_OWNER_QSEE_OS;
+	desc.svc = QSEECOM_TZ_SVC_LISTENER;
+	desc.cmd = QSEECOM_TZ_CMD_LISTENER_DEREGISTER;
+	desc.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL);
+	desc.args[0] = listener_id;
+
+	status = qcom_scm_qseecom_call(&desc, &res);
+	if (status)
+		return status;
+
+	return qcom_scm_qseecom_result_to_errno(&res);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_deregister_listener);
+
+/**
+ * qcom_scm_qseecom_send_listener_response() - Answer a pending listener request.
+ * @listener_id: ID of the listener that was woken up.
+ * @status:      Status to report back to the requesting app.
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+int qcom_scm_qseecom_send_listener_response_ex(u32 listener_id, u32 status,
+					       u32 *next_listener,
+					       u32 *next_session)
+{
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_scm_desc desc = {};
+	int ret;
+
+	desc.owner = QSEECOM_TZ_OWNER_QSEE_OS;
+	desc.svc = QSEECOM_TZ_SVC_LISTENER;
+	desc.cmd = QSEECOM_TZ_CMD_LISTENER_RESPONSE;
+	desc.arginfo = QCOM_SCM_ARGS(2, QCOM_SCM_VAL, QCOM_SCM_VAL);
+	desc.args[0] = listener_id;
+	desc.args[1] = status;
+
+	ret = qcom_scm_qseecom_call(&desc, &res);
+	if (ret)
+		return ret;
+
+	return qcom_scm_qseecom_res_to_errno(&res, next_listener, next_session);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_send_listener_response_ex);
+
+int qcom_scm_qseecom_send_listener_response(u32 listener_id, u32 status)
+{
+	return qcom_scm_qseecom_send_listener_response_ex(listener_id, status,
+							  NULL, NULL);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_send_listener_response);
+
+/**
+ * qcom_scm_qseecom_continue_blocked_request() - Resume a blocked request.
+ * @id: App or session ID that the request is blocked on.
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+int qcom_scm_qseecom_continue_blocked_request_ex(u32 id, u32 *listener_id,
+						 u32 *session_id)
+{
+	struct qcom_scm_qseecom_resp res = {};
+	struct qcom_scm_desc desc = {};
+	int ret;
+
+	desc.owner = QSEECOM_TZ_OWNER_QSEE_OS;
+	desc.svc = QSEECOM_TZ_SVC_LISTENER;
+	desc.cmd = QSEECOM_TZ_CMD_LISTENER_CONTINUE;
+	desc.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL);
+	desc.args[0] = id;
+
+	ret = qcom_scm_qseecom_call(&desc, &res);
+	if (ret)
+		return ret;
+
+	return qcom_scm_qseecom_res_to_errno(&res, listener_id, session_id);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_continue_blocked_request_ex);
+
+int qcom_scm_qseecom_continue_blocked_request(u32 id)
+{
+	return qcom_scm_qseecom_continue_blocked_request_ex(id, NULL, NULL);
+}
+EXPORT_SYMBOL_GPL(qcom_scm_qseecom_continue_blocked_request);
 
 static void qcom_scm_qseecom_free(void *data)
 {
@@ -2284,26 +2598,15 @@ static int qcom_scm_qseecom_init(struct qcom_scm *scm)
 	int ret;
 
 	/*
-	 * Note: We do two steps of validation here: First, we try to query the
-	 * QSEECOM version as a check to see if the interface exists on this
-	 * device. Second, we check against known good devices due to current
-	 * driver limitations (see comment in qcom_scm_qseecom_allowlist).
-	 *
-	 * Note that we deliberately do the machine check after the version
-	 * check so that we can log potentially supported devices. This should
-	 * be safe as downstream sources indicate that the version query is
-	 * neither blocking nor reentrant.
+	 * Query the version as a check that the interface exists on this
+	 * device.  This is neither blocking nor re-entrant, so it is safe to
+	 * do unconditionally.
 	 */
 	ret = qcom_scm_qseecom_get_version(&version);
 	if (ret)
 		return 0;
 
 	dev_info(scm->dev, "qseecom: found qseecom with version 0x%x\n", version);
-
-	if (!of_machine_device_match(qcom_scm_qseecom_allowlist)) {
-		dev_info(scm->dev, "qseecom: untested machine, skipping\n");
-		return 0;
-	}
 
 	/*
 	 * Set up QSEECOM interface device. All application clients will be
