@@ -284,6 +284,9 @@
 					 &bimc SLAVE_EBI_CH0 RPM_ALWAYS_TAG>;
 		};
 
+		qseecom_loader: qseecom-loader {
+			compatible = "qcom,qseecom-loader";
+		};
 	};
 
 	memory@80000000 {
