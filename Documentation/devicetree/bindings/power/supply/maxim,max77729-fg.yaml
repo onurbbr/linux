@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/maxim,max77729-fg.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Maxim MAX77729 ModelGauge m5 fuel gauge
+
+maintainers:
+  - Onur BÜBER <onurbuber@engineer.com>
+
+description: |
+  Fuel gauge block of the Maxim MAX77729 USB Type-C / battery charger IC. It
+  is reachable at its own I2C address (0x36) and, optionally, signals alerts
+  through the interrupt controller provided by the MAX77729 PMIC (line 2).
+
+  A custom ModelGauge m5 battery model may be described with one child node
+  per battery variant below "battery-models". The model is written to the
+  gauge after a power-on reset or when the gauge reports a different
+  VEmpty/DesignCap than the selected model.
+
+allOf:
+  - $ref: power-supply.yaml#
+
+properties:
+  compatible:
+    const: maxim,max77729-fg
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  monitored-battery: true
+
+  maxim,rsense-micro-ohms:
+    description:
+      Value of the current sense resistor. The vendor "fg_resistor" value N
+      corresponds to 10 mOhm / N. Boards using a 2 mOhm resistor (fg_resistor
+      = 5) need 2000.
+    default: 2000
+
+  maxim,fuel-alert-soc-percent:
+    description: State of charge below which the SOC alert fires.
+    minimum: 0
+    maximum: 255
+    default: 0
+
+  maxim,fuel-alert-microvolt:
+    description: Battery voltage below which the voltage alert fires.
+    minimum: 0
+    maximum: 5100000
+    default: 2800000
+
+  maxim,battery-id:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description:
+      Identifier of the installed battery, matched against the
+      maxim,battery-id of the nodes below battery-models. Ignored if
+      maxim,battery-id-gpios is present. When neither is given the first
+      model node is used.
+
+  maxim,battery-id-gpios:
+    description:
+      GPIO whose level (0 or 1) is used as the battery identifier.
+    maxItems: 1
+
+  battery-models:
+    type: object
+    additionalProperties: false
+    description: Per-battery ModelGauge m5 parameters.
+
+    patternProperties:
+      "^model-[0-9]+$":
+        type: object
+        additionalProperties: false
+
+        properties:
+          maxim,battery-id:
+            $ref: /schemas/types.yaml#/definitions/uint32
+            description: Battery identifier this model applies to.
+
+          maxim,v-empty-raw:
+            $ref: /schemas/types.yaml#/definitions/uint32
+            description: Raw value of the VEmpty register (0x3a).
+            maximum: 0xffff
+
+          maxim,design-capacity-raw:
+            $ref: /schemas/types.yaml#/definitions/uint32
+            description: Raw value of the DesignCap register (0x18).
+            maximum: 0xffff
+
+          maxim,data-version:
+            $ref: /schemas/types.yaml#/definitions/uint32
+            description: Expected content of the data version register (0xb2).
+            maximum: 0xffff
+
+          maxim,model-data:
+            $ref: /schemas/types.yaml#/definitions/uint32-array
+            description:
+              48 words written to registers 0x80..0xaf to load the cell model.
+            minItems: 48
+            maxItems: 48
+
+          maxim,selected-regs:
+            $ref: /schemas/types.yaml#/definitions/uint32-matrix
+            description:
+              List of <register value> pairs written after the model has been
+              loaded.
+            items:
+              items:
+                - maximum: 0xff
+                - maximum: 0xffff
+
+        required:
+          - maxim,battery-id
+          - maxim,v-empty-raw
+          - maxim,design-capacity-raw
+          - maxim,model-data
+
+required:
+  - compatible
+  - reg
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/gpio/gpio.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        fuel-gauge@36 {
+            compatible = "maxim,max77729-fg";
+            reg = <0x36>;
+            interrupt-parent = <&gpio>;
+            interrupts = <105 8>;
+            monitored-battery = <&battery>;
+            maxim,rsense-micro-ohms = <2000>;
+            maxim,fuel-alert-soc-percent = <1>;
+            maxim,fuel-alert-microvolt = <2800000>;
+            maxim,battery-id = <1>;
+
+            battery-models {
+                model-1 {
+                    maxim,battery-id = <1>;
+                    maxim,v-empty-raw = <0xaa64>;
+                    maxim,design-capacity-raw = <0x7c5>;
+                    maxim,data-version = <0x1>;
+                    maxim,model-data = <
+                        0xa9f0 0xb6d0 0xb850 0xba60 0xbbb0 0xbd30 0xbe60 0xbf90
+                        0xc270 0xc5c0 0xc930 0xcc10 0xcfb0 0xd650 0xd9a0 0xdd00
+                        0x160 0x1030 0xd00 0x1100 0x1410 0x1520 0x1510 0xdb0
+                        0x7c0 0x750 0x7c0 0x6d0 0x6c0 0x6f0 0x6d0 0x6d0
+                        0x200 0x200 0x200 0x200 0x200 0x200 0x200 0x200
+                        0x200 0x200 0x200 0x200 0x200 0x200 0x200 0x200
+                    >;
+                    maxim,selected-regs = <0x24 0x1403 0x25 0x1e05>;
+                };
+            };
+        };
+    };

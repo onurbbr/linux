@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/maxim,max77729-charger.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Maxim MAX77729 battery charger
+
+maintainers:
+  - Onur BÜBER <onurbuber@engineer.com>
+
+allOf:
+  - $ref: power-supply.yaml#
+
+properties:
+  compatible:
+    const: maxim,max77729-charger
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+    description: Line 0 of the maxim,max77729 interrupt controller.
+
+  monitored-battery:
+    description: |
+      simple-battery node. constant-charge-voltage-max-microvolt (or
+      voltage-max-design-microvolt), constant-charge-current-max-microamp
+      and charge-term-current-microamp are used to program the charger.
+
+  maxim,topoff-time-minutes:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Top-off timer, 0 to 70 minutes in 10 minute steps.
+    minimum: 0
+    maximum: 70
+    default: 0
+
+  maxim,bat2sys-ocp-microamp:
+    description: |
+      Battery to system over-current threshold, 4.6 A to 6.2 A in 200 mA
+      steps. 0 disables the protection.
+    default: 4600000
+
+  maxim,bat2sys-ocp-deglitch-ms:
+    description: Deglitch time of the battery to system over-current detection.
+    enum: [6, 100]
+    default: 6
+
+  maxim,switching-frequency-hz:
+    enum: [1500000, 2000000, 3000000]
+    default: 1500000
+
+  maxim,shutdown-auto-shipmode:
+    type: boolean
+    description: Arm auto ship mode on shutdown (acts below 2.6 V battery).
+
+  usb-otg-vbus:
+    type: object
+    $ref: /schemas/regulator/regulator.yaml#
+    unevaluatedProperties: false
+    description: OTG boost converter. regulator-max-microamp selects the limit.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/irq.h>
+
+    i2c {
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        charger@69 {
+            compatible = "maxim,max77729-charger";
+            reg = <0x69>;
+            interrupt-parent = <&pmic>;
+            interrupts = <0>;
+            monitored-battery = <&battery>;
+
+            usb-otg-vbus {
+                regulator-name = "usb-otg-vbus";
+                regulator-min-microamp = <500000>;
+                regulator-max-microamp = <1500000>;
+            };
+        };
+    };

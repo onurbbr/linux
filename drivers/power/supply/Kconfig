@@ -642,6 +642,26 @@ config CHARGER_MAX77705
 	help
 	  Say Y to enable support for the Maxim MAX77705 battery charger.
 
+config CHARGER_MAX77729
+	tristate "Maxim MAX77729 battery charger driver"
+	depends on MFD_MAX77729 && REGULATOR
+	select REGMAP_I2C
+	select REGMAP_IRQ
+	help
+	  Say Y or M to enable support for the charger block of the Maxim
+	  MAX77729 USB Type-C / battery charger IC (found e.g. in the
+	  Xiaomi Redmi Note 11, "spes"). The driver exposes the charger as a
+	  power supply and the OTG boost converter as a regulator.
+
+config FUEL_GAUGE_MAX77729
+	tristate "Maxim MAX77729 ModelGauge m5 fuel gauge driver"
+	depends on MFD_MAX77729
+	select REGMAP_I2C
+	help
+	  Say Y or M to enable support for the ModelGauge m5 fuel gauge
+	  embedded in the Maxim MAX77729. The driver can program a custom
+	  battery model supplied through the device tree.
+
 config CHARGER_MAX77759
 	tristate "Maxim MAX77759 battery charger driver"
 	depends on MFD_MAX77759 && REGULATOR
