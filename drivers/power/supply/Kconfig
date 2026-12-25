@@ -1240,6 +1240,19 @@ config CHARGER_LN8000
 	  given board; both drivers read the chip id at probe time and
 	  step aside when it does not match.
 
+config CHARGER_XIAOMI_CP
+	tristate "Xiaomi charge-pump charging policy"
+	depends on POWER_SUPPLY
+	select CRYPTO
+	select CRYPTO_HMAC
+	select CRYPTO_SHA256
+	help
+	  Say Y to enable the charging policy that drives the SC8551 or
+	  LN8000 divider charge pump together with the BQ25890 buck charger
+	  over a PPS contract from the mainline Type-C port manager.  It
+	  tracks the battery voltage with VBUS at roughly twice Vbat and
+	  falls back to the buck charger when PPS or any safety condition
+	  is not met.
 
 config MACSMC_POWER
 	tristate "Apple SMC Battery and Power Driver"

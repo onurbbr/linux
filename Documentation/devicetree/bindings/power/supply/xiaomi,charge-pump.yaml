@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/power/supply/xiaomi,charge-pump.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Xiaomi PPS charge-pump charging policy
+
+description: |
+  Drives a 2:1 switched-capacitor charge pump (SC8551 or LN8000) together
+  with a BQ25890 buck charger over a USB PD PPS contract.  The node has no
+  register interface of its own: the policy reaches the pump, buck, fuel
+  gauge and TCPM power-supply devices through the power supply class.
+
+maintainers:
+  - Onur BÜBER <onurbuber@engineer.com>
+
+properties:
+  compatible:
+    const: xiaomi,charge-pump
+
+  xiaomi,fv-max-uv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Maximum battery voltage in microvolts used by the policy
+
+  xiaomi,cp-min-vbat-uv:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Minimum battery voltage in microvolts before the pump may start
+
+  xiaomi,cp-bus-curr-max-ua:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Maximum USB bus current requested by the policy in microamperes
+
+  xiaomi,cp-taper-current-ua:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: Battery current in microamperes below which the pump is tapered off
+
+  xiaomi,cp-max-capacity:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: State of charge percentage at which the pump hands over to the buck
+
+  xiaomi,cp-enable-on-ln8000:
+    type: boolean
+    description: Allow the policy to run on boards fitted with an LN8000 pump
+
+required:
+  - compatible
+
+additionalProperties: false
+
+examples:
+  - |
+    charge-pump-policy {
+        compatible = "xiaomi,charge-pump";
+        xiaomi,fv-max-uv = <4460000>;
+        xiaomi,cp-min-vbat-uv = <3500000>;
+        xiaomi,cp-bus-curr-max-ua = <2800000>;
+        xiaomi,cp-taper-current-ua = <2300000>;
+        xiaomi,cp-max-capacity = <90>;
+    };
