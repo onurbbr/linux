@@ -23,6 +23,7 @@
 #include <linux/seq_file.h>
 #include <linux/slab.h>
 #include <linux/spinlock.h>
+#include <linux/string.h>
 #include <linux/string_choices.h>
 #include <linux/usb.h>
 #include <linux/usb/pd.h>
@@ -578,6 +579,7 @@ struct tcpm_port {
 	u32 sink_request;
 	u32 source_caps[PDO_MAX_OBJECTS];
 	unsigned int nr_source_caps;
+	unsigned int source_caps_gen;
 	u32 sink_caps[PDO_MAX_OBJECTS];
 	unsigned int nr_sink_caps;
 
@@ -623,6 +625,15 @@ struct tcpm_port {
 
 	/* PPS */
 	struct pd_pps_data pps_data;
+
+	/* UVDM exchange used by charger policy drivers */
+	struct mutex uvdm_lock;
+	struct completion uvdm_complete;
+	bool uvdm_pending;
+	u16 uvdm_svid;
+	int uvdm_status;
+	u32 uvdm_resp[VDO_MAX_SIZE];
+	unsigned int uvdm_resp_cnt;
 
 	/* SPR AVS */
 	struct pd_spr_avs_data spr_avs_data;
@@ -2826,6 +2837,28 @@ static void tcpm_handle_vdm_request(struct tcpm_port *port,
 		port->vdm_state = VDM_STATE_DONE;
 	}
 
+	if (!PD_VDO_SVDM(p[0])) {
+		/* Unstructured VDM (UVDM). */
+		if (port->uvdm_pending &&
+		    PD_VDO_VID(p[0]) == port->uvdm_svid) {
+			unsigned int n = min(cnt, (unsigned int)VDO_MAX_SIZE);
+
+			memcpy(port->uvdm_resp, p, n * sizeof(u32));
+			port->uvdm_resp_cnt = n;
+			port->uvdm_status = 0;
+			port->vdm_sm_running = false;
+			complete(&port->uvdm_complete);
+		} else {
+			/*
+			 * Do not touch vdm_sm_running here: an SVDM exchange
+			 * may own it.
+			 */
+			tcpm_log(port, "Ignoring unexpected UVDM 0x%08x",
+				 p[0]);
+		}
+		return;
+	}
+
 	if (PD_VDO_SVDM(p[0]) && (adev || tcpm_vdm_ams(port) || port->nr_snk_vdo)) {
 		/*
 		 * Here a SVDM is received (INIT or RSP or unknown). Set the vdm_sm_running in
@@ -3042,6 +3075,10 @@ static void vdm_run_state_machine(struct tcpm_port *port)
 		break;
 	case VDM_STATE_BUSY:
 		port->vdm_state = VDM_STATE_ERR_TMOUT;
+		if (port->uvdm_pending) {
+			port->uvdm_status = -ETIMEDOUT;
+			complete(&port->uvdm_complete);
+		}
 		if (port->ams != NONE_AMS)
 			tcpm_ams_finish(port);
 		break;
@@ -3587,6 +3624,7 @@ static void tcpm_pd_data_request(struct tcpm_port *port,
 			port->source_caps[i] = le32_to_cpu(msg->payload[i]);
 
 		port->nr_source_caps = cnt;
+		port->source_caps_gen++;
 
 		tcpm_log_source_caps(port);
 
@@ -3780,6 +3818,16 @@ static void tcpm_pd_ctrl_request(struct tcpm_port *port,
 		tcpm_ams_finish(port);
 		mod_vdm_delayed_work(port, 0);
 	}
+
+	/*
+	 * Some partners (the Xiaomi 33 W adapter among them) answer Discover
+	 * SVIDs/Modes with Not_Supported.  Without this the discovery state
+	 * stays at PARTNER_SVIDS and every return to SNK_READY starts another
+	 * Discover Modes AMS, which then collides with PPS contracts.
+	 */
+	if (type == PD_CTRL_NOT_SUPP &&
+	    (port->ams == DISCOVER_SVIDS || port->ams == DISCOVER_MODES))
+		tcpm_update_vdm_discovery_state(port, VDM_DISCOVERY_COMPLETE);
 
 	switch (type) {
 	case PD_CTRL_GOOD_CRC:
@@ -8836,6 +8884,213 @@ static int devm_tcpm_psy_register(struct tcpm_port *port)
 	return PTR_ERR_OR_ZERO(port->psy);
 }
 
+static struct tcpm_port *tcpm_port_from_psy(struct power_supply *psy)
+{
+	struct tcpm_port *port;
+
+	if (!psy || !psy->desc || !psy->desc->name)
+		return NULL;
+	if (!strstarts(psy->desc->name, tcpm_psy_name_prefix))
+		return NULL;
+
+	port = power_supply_get_drvdata(psy);
+	if (!port || port->psy != psy)
+		return NULL;
+
+	return port;
+}
+
+int tcpm_get_partner_identity(struct power_supply *psy, u16 *vid, u16 *pid)
+{
+	struct tcpm_port *port = tcpm_port_from_psy(psy);
+	u32 id_header, product;
+
+	if (!port || !vid || !pid)
+		return -EINVAL;
+
+	mutex_lock(&port->lock);
+	id_header = port->partner_ident.id_header;
+	product = port->partner_ident.product;
+	mutex_unlock(&port->lock);
+
+	if (!id_header || !product)
+		return -ENODATA;
+
+	*vid = PD_IDH_VID(id_header);
+	*pid = product & 0xffff;
+	return 0;
+}
+EXPORT_SYMBOL_GPL(tcpm_get_partner_identity);
+
+static int tcpm_wait_vdm_idle(struct tcpm_port *port, unsigned int timeout_ms)
+{
+	unsigned long deadline = jiffies + msecs_to_jiffies(timeout_ms);
+
+	for (;;) {
+		bool idle;
+
+		mutex_lock(&port->lock);
+		if (!port->registered) {
+			mutex_unlock(&port->lock);
+			return -ENODEV;
+		}
+		if (!tcpm_can_send_vdm(port->state)) {
+			mutex_unlock(&port->lock);
+			return -EAGAIN;
+		}
+		/*
+		 * Do not wait for discovery_state == COMPLETE: adapters that
+		 * answer Discover Modes with NOT_SUPP leave the state machine
+		 * on PARTNER_SVIDS forever.  What matters is that no VDM work
+		 * or transmission is in flight.
+		 */
+		idle = !port->vdm_sm_running && !port->vdm_discovery_armed &&
+		       port->vdm_state <= VDM_STATE_DONE;
+		mutex_unlock(&port->lock);
+
+		if (idle)
+			return 0;
+		if (time_after(jiffies, deadline))
+			return -EBUSY;
+		usleep_range(2000, 5000);
+	}
+}
+
+static int tcpm_uvdm_xfer_port(struct tcpm_port *port, u16 svid, u8 cmd,
+			       const u32 *data, unsigned int data_cnt,
+			       u32 *resp, unsigned int *resp_cnt,
+			       unsigned int timeout_ms)
+{
+	u32 header;
+	int ret;
+
+	if (data_cnt > VDO_MAX_SIZE - 1 || !resp || !resp_cnt)
+		return -EINVAL;
+	if (!timeout_ms)
+		timeout_ms = 500;
+
+	/* 0x27170100 | cmd: USBPD_VDM_REQUEST (0x1) in bits 8..15. */
+	header = ((u32)svid << 16) | (1 << 8) | cmd;
+
+	mutex_lock(&port->uvdm_lock);
+
+	/*
+	 * Let SVDM discovery finish first.  It is interruptible, and cutting
+	 * a Discover Modes AMS in half leaves discovery_state stuck, which
+	 * makes every later SNK_READY retry it and collide with PPS requests.
+	 */
+	ret = tcpm_wait_vdm_idle(port, max(timeout_ms, 1500U));
+	if (ret)
+		goto out_unlock;
+
+	mutex_lock(&port->lock);
+
+	port->uvdm_pending = true;
+	port->uvdm_svid = svid;
+	port->uvdm_resp_cnt = 0;
+	port->uvdm_status = -ETIMEDOUT;
+	reinit_completion(&port->uvdm_complete);
+	if (!data) {
+		u32 zero = 0;
+
+		tcpm_queue_vdm(port, header, &zero, data_cnt, TCPC_TX_SOP);
+	} else {
+		tcpm_queue_vdm(port, header, data, data_cnt, TCPC_TX_SOP);
+	}
+	mutex_unlock(&port->lock);
+
+	if (!wait_for_completion_timeout(&port->uvdm_complete,
+					 msecs_to_jiffies(timeout_ms)))
+		ret = -ETIMEDOUT;
+	else
+		ret = port->uvdm_status;
+
+	mutex_lock(&port->lock);
+	port->uvdm_pending = false;
+	if (!ret) {
+		unsigned int n = min_t(unsigned int, port->uvdm_resp_cnt,
+				       VDO_MAX_SIZE);
+
+		if (resp) {
+			memcpy(resp, port->uvdm_resp, n * sizeof(u32));
+			*resp_cnt = n;
+		}
+	}
+	mutex_unlock(&port->lock);
+
+out_unlock:
+	mutex_unlock(&port->uvdm_lock);
+	return ret;
+}
+
+int tcpm_uvdm_xfer(struct power_supply *psy, u16 svid, u8 cmd,
+		   const u32 *data, unsigned int data_cnt,
+		   u32 *resp, unsigned int *resp_cnt, unsigned int timeout_ms)
+{
+	struct tcpm_port *port = tcpm_port_from_psy(psy);
+
+	if (!port)
+		return -EINVAL;
+
+	return tcpm_uvdm_xfer_port(port, svid, cmd, data, data_cnt,
+				   resp, resp_cnt, timeout_ms);
+}
+EXPORT_SYMBOL_GPL(tcpm_uvdm_xfer);
+
+int tcpm_request_source_caps(struct power_supply *psy, unsigned int timeout_ms)
+{
+	struct tcpm_port *port = tcpm_port_from_psy(psy);
+	unsigned long deadline;
+	unsigned int gen;
+	int ret;
+
+	if (!port)
+		return -EINVAL;
+	if (!timeout_ms)
+		timeout_ms = 1000;
+
+	ret = tcpm_wait_vdm_idle(port, max(timeout_ms, 1500U));
+	if (ret)
+		return ret;
+
+	mutex_lock(&port->lock);
+	if (!port->registered) {
+		mutex_unlock(&port->lock);
+		return -ENODEV;
+	}
+	if (port->state != SNK_READY) {
+		mutex_unlock(&port->lock);
+		return -EAGAIN;
+	}
+	if (port->vdm_sm_running || port->vdm_state > VDM_STATE_DONE) {
+		mutex_unlock(&port->lock);
+		return -EBUSY;
+	}
+	gen = port->source_caps_gen;
+	ret = tcpm_pd_send_control(port, PD_CTRL_GET_SOURCE_CAP, TCPC_TX_SOP);
+	mutex_unlock(&port->lock);
+	if (ret)
+		return ret;
+
+	deadline = jiffies + msecs_to_jiffies(timeout_ms);
+	for (;;) {
+		bool got, supported, ready;
+
+		mutex_lock(&port->lock);
+		got = port->source_caps_gen != gen;
+		supported = port->pps_data.supported;
+		ready = port->state == SNK_READY;
+		mutex_unlock(&port->lock);
+
+		if (got && ready)
+			return supported ? 0 : -EOPNOTSUPP;
+		if (time_after(jiffies, deadline))
+			return supported ? 0 : -ETIMEDOUT;
+		msleep(20);
+	}
+}
+EXPORT_SYMBOL_GPL(tcpm_request_source_caps);
+
 static enum hrtimer_restart state_machine_timer_handler(struct hrtimer *timer)
 {
 	struct tcpm_port *port = container_of(timer, struct tcpm_port, state_machine_timer);
@@ -8892,6 +9147,7 @@ struct tcpm_port *tcpm_register_port(struct device *dev, struct tcpc_dev *tcpc)
 
 	mutex_init(&port->lock);
 	mutex_init(&port->swap_lock);
+	mutex_init(&port->uvdm_lock);
 
 	port->wq = kthread_run_worker(0, dev_name(dev));
 	if (IS_ERR(port->wq))
@@ -8917,6 +9173,7 @@ struct tcpm_port *tcpm_register_port(struct device *dev, struct tcpc_dev *tcpc)
 	init_completion(&port->tx_complete);
 	init_completion(&port->swap_complete);
 	init_completion(&port->aug_supply_req_complete);
+	init_completion(&port->uvdm_complete);
 	tcpm_debugfs_init(port);
 
 	err = tcpm_fw_get_caps(port, tcpc->fwnode);

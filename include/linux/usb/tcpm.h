@@ -192,4 +192,16 @@ void tcpm_port_clean(struct tcpm_port *port);
 bool tcpm_port_is_toggling(struct tcpm_port *port);
 void tcpm_port_error_recovery(struct tcpm_port *port);
 
+/*
+ * Minimal UVDM helpers for in-kernel charger policy drivers.  The port is
+ * identified by its tcpm-source-psy power supply, the same handle those
+ * drivers already use for PPS requests.
+ */
+struct power_supply;
+int tcpm_get_partner_identity(struct power_supply *psy, u16 *vid, u16 *pid);
+int tcpm_uvdm_xfer(struct power_supply *psy, u16 svid, u8 cmd,
+		   const u32 *data, unsigned int data_cnt,
+		   u32 *resp, unsigned int *resp_cnt, unsigned int timeout_ms);
+int tcpm_request_source_caps(struct power_supply *psy, unsigned int timeout_ms);
+
 #endif /* __LINUX_USB_TCPM_H */
