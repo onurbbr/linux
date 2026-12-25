@@ -1107,16 +1107,26 @@ static int fg_get_property(struct power_supply *psy, enum power_supply_property 
 		val->intval = fg_get_batt_status(sm);
 		break;
 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
-		/* sc8551 divider-charger VBAT ADC is preferred while the
-		 * pump may be running; falls back to the local FG ADC. */
+		/*
+		 * The divider charge pump's battery-side ADC is preferred only
+		 * while the pump is actually enabled.  Its reading is otherwise
+		 * disconnected from the cell and would mask the fuel gauge.
+		 */
 		if (sm->cp_psy == NULL)
 			sm->cp_psy = power_supply_get_by_name("sc8551-standalone");
 		if (sm->usb_present && sm->cp_psy) {
+			union power_supply_propval cp_val = { 0 };
+
 			ret = power_supply_get_property(sm->cp_psy,
-					POWER_SUPPLY_PROP_SC_BATTERY_VOLTAGE, &b_val);
-			if (!ret) {
-				val->intval = b_val.intval * 1000;
-				break;
+					POWER_SUPPLY_PROP_CHARGING_ENABLED, &cp_val);
+			if (!ret && cp_val.intval) {
+				ret = power_supply_get_property(sm->cp_psy,
+						POWER_SUPPLY_PROP_SC_BATTERY_VOLTAGE,
+						&b_val);
+				if (!ret) {
+					val->intval = b_val.intval * 1000;
+					break;
+				}
 			}
 		}
 		mutex_lock(&sm->data_lock);
@@ -3319,6 +3329,11 @@ static void sm_fg_remove(struct i2c_client *client)
 	power_supply_unreg_notifier(&sm->nb);
 
 	fg_psy_unregister(sm);
+
+	if (sm->cp_psy) {
+		power_supply_put(sm->cp_psy);
+		sm->cp_psy = NULL;
+	}
 
 	mutex_destroy(&sm->data_lock);
 	mutex_destroy(&sm->i2c_rw_lock);
