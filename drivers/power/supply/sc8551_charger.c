@@ -81,6 +81,13 @@ static const int sc8551_mode_data[] = {
 #define	TS_BUS_FAULT		BIT(1)
 #define	TS_DIE_FAULT		BIT(0)
 
+/*
+ * The chip only reports a die temperature alarm, never a fault, so the
+ * driver trips the fault bit itself at this temperature.  The policy driver
+ * uses the same number.
+ */
+#define SC8551_DIE_THERM_TRIP_C	110
+
 /*below used for comm with other module*/
 #define	BAT_OVP_FAULT_SHIFT			0
 #define	BAT_OCP_FAULT_SHIFT			1
@@ -120,7 +127,7 @@ static const int sc8551_mode_data[] = {
 #define IBAT_REG_STATUS_SHIFT		1
 
 #define VBAT_REG_STATUS_MASK		(1 << VBAT_REG_STATUS_SHIFT)
-#define IBAT_REG_STATUS_MASK		(1 << VBAT_REG_STATUS_SHIFT)
+#define IBAT_REG_STATUS_MASK		(1 << IBAT_REG_STATUS_SHIFT)
 
 #define sc_err(fmt, ...)	dev_err(sc->dev, fmt, ##__VA_ARGS__)
 #define sc_info(fmt, ...)	dev_info(sc->dev, fmt, ##__VA_ARGS__)
@@ -185,6 +192,7 @@ struct sc8551 {
 	bool vbus_present;
 
 	bool usb_present;
+	bool initialized;
 	bool charge_enabled;	/* Register bit status */
 
 	bool is_sc8551;
@@ -243,6 +251,8 @@ struct sc8551 {
 	struct power_supply_desc psy_desc;
 	struct power_supply_config psy_cfg;
 	struct power_supply *fc2_psy;
+
+	struct delayed_work wdt_work;
 };
 
 /************************************************************************/
@@ -371,6 +381,32 @@ static int sc8551_enable_wdt(struct sc8551 *sc, bool enable)
 	ret = sc8551_update_bits(sc, SC8551_REG_0B,
 				SC8551_WATCHDOG_DIS_MASK, val);
 	return ret;
+}
+
+/*
+ * The chip turns the converter off by itself if its watchdog is not fed.
+ * That is the only protection left when the kernel stops responding, so the
+ * watchdog is enabled with the longest timeout and fed from a work item that
+ * only runs while the pump is charging.
+ */
+static int sc8551_wdt_set_timeout(struct sc8551 *sc, u8 timeout)
+{
+	u8 val = timeout << SC8551_WATCHDOG_SHIFT;
+
+	return sc8551_update_bits(sc, SC8551_REG_0B,
+				  SC8551_WATCHDOG_MASK, val);
+}
+
+static void sc8551_wdt_work(struct work_struct *work)
+{
+	struct sc8551 *sc = container_of(to_delayed_work(work),
+					 struct sc8551, wdt_work);
+
+	if (READ_ONCE(sc->charge_enabled) && sc8551_wdt_set_timeout(sc,
+					SC8551_WATCHDOG_30S))
+		sc_err("could not feed the watchdog\n");
+
+	schedule_delayed_work(&sc->wdt_work, msecs_to_jiffies(10000));
 }
 
 static int sc8551_set_reg_reset(struct sc8551 *sc)
@@ -843,7 +879,7 @@ static int sc8551_set_adc_scanrate(struct sc8551 *sc, bool oneshot)
 	val <<= SC8551_ADC_RATE_SHIFT;
 
 	ret = sc8551_update_bits(sc, SC8551_REG_14,
-				SC8551_ADC_EN_MASK, val);
+				SC8551_ADC_RATE_MASK, val);
 	return ret;
 }
 
@@ -1451,7 +1487,10 @@ static int sc8551_init_device(struct sc8551 *sc)
 	if (ret)
 		return ret;
 
+	/* Temporary experiment: keep the watchdog off while debugging CHG_EN. */
 	ret = sc8551_enable_wdt(sc, false);
+	if (ret)
+		sc_err("could not disable the watchdog\n");
 	if (ret)
 		return ret;
 
@@ -1488,10 +1527,22 @@ static int sc8551_init_device(struct sc8551 *sc)
 
 static int sc8551_set_present(struct sc8551 *sc, bool present)
 {
+	int ret;
+
 	sc->usb_present = present;
 
-	if (present)
-		return sc8551_init_device(sc);
+	/*
+	 * Probe already ran the init sequence.  Re-initialising the part
+	 * here puts it through a register reset right as the charging
+	 * policy is about to switch it on, so only do it if the chip has
+	 * never been initialised.
+	 */
+	if (present && !sc->initialized) {
+		ret = sc8551_init_device(sc);
+		if (ret)
+			return ret;
+		sc->initialized = true;
+	}
 
 	return 0;
 }
@@ -1578,16 +1629,18 @@ static int sc8551_charger_get_property(struct power_supply *psy,
 		break;
 	case POWER_SUPPLY_PROP_SC_BATTERY_VOLTAGE:
 		ret = sc8551_get_adc_data(sc, ADC_VBAT, &result);
-		if (!ret)
-			sc->vbat_volt = result;
+		if (ret)
+			return ret;
 
+		sc->vbat_volt = result;
 		val->intval = sc->vbat_volt;
 		break;
 	case POWER_SUPPLY_PROP_SC_BATTERY_CURRENT:
 		ret = sc8551_get_adc_data(sc, ADC_IBAT, &result);
-		if (!ret)
-			sc->ibat_curr = result;
+		if (ret)
+			return ret;
 
+		sc->ibat_curr = result;
 		val->intval = sc->ibat_curr;
 		break;
 	case POWER_SUPPLY_PROP_SC_BATTERY_TEMPERATURE:
@@ -1599,16 +1652,18 @@ static int sc8551_charger_get_property(struct power_supply *psy,
 		break;
 	case POWER_SUPPLY_PROP_SC_BUS_VOLTAGE:
 		ret = sc8551_get_adc_data(sc, ADC_VBUS, &result);
-		if (!ret)
-			sc->vbus_volt = result;
+		if (ret)
+			return ret;
 
+		sc->vbus_volt = result;
 		val->intval = sc->vbus_volt;
 		break;
 	case POWER_SUPPLY_PROP_SC_BUS_CURRENT:
 		ret = sc8551_get_adc_data(sc, ADC_IBUS, &result);
-		if (!ret)
-			sc->ibus_curr = result;
+		if (ret)
+			return ret;
 
+		sc->ibus_curr = result;
 		val->intval = sc->ibus_curr;
 		break;
 	case POWER_SUPPLY_PROP_SC_BUS_TEMPERATURE:
@@ -1621,9 +1676,10 @@ static int sc8551_charger_get_property(struct power_supply *psy,
 		break;
 	case POWER_SUPPLY_PROP_SC_DIE_TEMPERATURE:
 		ret = sc8551_get_adc_data(sc, ADC_TDIE, &result);
-		if (!ret)
-			sc->die_temp = result;
+		if (ret)
+			return ret;
 
+		sc->die_temp = result;
 		val->intval = sc->die_temp;
 		break;
 	case POWER_SUPPLY_PROP_SC_ALARM_STATUS:
@@ -1674,11 +1730,35 @@ static int sc8551_charger_set_property(struct power_supply *psy,
 				       const union power_supply_propval *val)
 {
 	struct sc8551 *sc = power_supply_get_drvdata(psy);
+	int ret;
 
 	switch (prop) {
 	case POWER_SUPPLY_PROP_CHARGING_ENABLED:
-		sc8551_enable_charge(sc, val->intval);
-		sc8551_check_charge_enabled(sc, &sc->charge_enabled);
+		{
+			bool enabled = false;
+			int i;
+
+			ret = sc8551_enable_charge(sc, val->intval);
+			if (ret)
+				return ret;
+
+			/* CHG_EN reads back late, so poll for it */
+			for (i = 0; i < 40; i++) {
+				ret = sc8551_check_charge_enabled(sc, &enabled);
+				if (ret || enabled == !!val->intval)
+					break;
+				msleep(20);
+			}
+
+			if (ret || enabled != !!val->intval) {
+				sc_err("CHG_EN is %d after %d polls\n", enabled, i);
+				sc8551_enable_charge(sc, false);
+				return ret ? ret : -EIO;
+			}
+
+			sc_info("CHG_EN is %d after %d polls\n", enabled, i);
+			WRITE_ONCE(sc->charge_enabled, enabled);
+		}
 		break;
 	case POWER_SUPPLY_PROP_PRESENT:
 		sc8551_set_present(sc, !!val->intval);
@@ -1784,27 +1864,43 @@ static void sc8551_check_fault_status(struct sc8551 *sc)
 
 	mutex_lock(&sc->data_lock);
 
-	/* Reading the flag register releases the latched fault line. */
+	/*
+	 * Register 10h carries the live converter state; register 11h carries
+	 * the latched flags, which the chip clears when they are read.  The
+	 * flags therefore say "something happened since the last read", not
+	 * "this is wrong right now", and a transient over voltage that has
+	 * already recovered would be reported as a standing fault while a
+	 * repeated one could be missed entirely.  Use the STAT register for
+	 * the reported state and read the FLAG register only to release the
+	 * latch, so the interrupt line deasserts.
+	 */
 	ret = sc8551_read_byte(sc, SC8551_REG_10, &stat);
-	if (!ret && stat)
-		pr_debug("fault status 0x%02X\n", stat);
+	if (ret)
+		goto out;
 
 	ret = sc8551_read_byte(sc, SC8551_REG_11, &flag);
 	if (ret)
 		goto out;
 
-	if (flag != sc->prev_fault) {
-		sc->prev_fault = flag;
-		sc->bat_ovp_fault = !!(flag & BAT_OVP_FAULT);
-		sc->bat_ocp_fault = !!(flag & BAT_OCP_FAULT);
-		sc->bus_ovp_fault = !!(flag & BUS_OVP_FAULT);
-		sc->bus_ocp_fault = !!(flag & BUS_OCP_FAULT);
-		sc->bat_therm_fault = !!(flag & TS_BAT_FAULT);
-		sc->bus_therm_fault = !!(flag & TS_BUS_FAULT);
+	if (flag)
+		pr_debug("latched fault flags 0x%02X, state 0x%02X\n", flag, stat);
 
-		sc->bat_therm_alarm = !!(flag & TBUS_TBAT_ALARM);
-		sc->bus_therm_alarm = !!(flag & TBUS_TBAT_ALARM);
-	}
+	sc->bat_ovp_fault = !!(stat & BAT_OVP_FAULT);
+	sc->bat_ocp_fault = !!(stat & BAT_OCP_FAULT);
+	sc->bus_ovp_fault = !!(stat & BUS_OVP_FAULT);
+	sc->bus_ocp_fault = !!(stat & BUS_OCP_FAULT);
+	sc->bat_therm_fault = !!(stat & TS_BAT_FAULT);
+	sc->bus_therm_fault = !!(stat & TS_BUS_FAULT);
+
+	sc->bat_therm_alarm = !!(stat & TBUS_TBAT_ALARM);
+	sc->bus_therm_alarm = !!(stat & TBUS_TBAT_ALARM);
+	sc->die_therm_alarm = !!(stat & SC8551_TDIE_ALM_STAT_MASK);
+
+	/*
+	 * The chip has no die temperature fault bit, only an alarm, so derive
+	 * the fault from the ADC the same way the policy driver does.
+	 */
+	sc->die_therm_fault = sc->die_temp >= SC8551_DIE_THERM_TRIP_C;
 
 out:
 	mutex_unlock(&sc->data_lock);
@@ -1877,6 +1973,7 @@ static int sc8551_charger_probe(struct i2c_client *client)
 	mutex_init(&sc->i2c_rw_lock);
 	mutex_init(&sc->data_lock);
 	mutex_init(&sc->irq_complete);
+	INIT_DELAYED_WORK(&sc->wdt_work, sc8551_wdt_work);
 
 	sc->resume_completed = true;
 	sc->irq_waiting = false;
@@ -1904,6 +2001,7 @@ static int sc8551_charger_probe(struct i2c_client *client)
 		sc_err("Failed to init device\n");
 		return ret;
 	}
+	sc->initialized = true;
 
 	ret = device_create_file(dev, &dev_attr_registers);
 	if (ret)
@@ -1914,6 +2012,8 @@ static int sc8551_charger_probe(struct i2c_client *client)
 	ret = sc8551_psy_register(sc);
 	if (ret)
 		goto err_remove_file;
+
+	schedule_delayed_work(&sc->wdt_work, msecs_to_jiffies(10000));
 
 	if (client->irq) {
 		ret = devm_request_threaded_irq(dev, client->irq, NULL,
@@ -1949,6 +2049,15 @@ static int sc8551_suspend(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
 	struct sc8551 *sc = i2c_get_clientdata(client);
+
+	/*
+	 * A charge pump has no business running while the system is asleep:
+	 * nothing feeds the watchdog and the policy loop is stopped.  Turn it
+	 * off so the 2:1 converter cannot keep pushing current into a battery
+	 * nobody is watching.
+	 */
+	if (sc->charge_enabled)
+		sc8551_enable_charge(sc, false);
 
 	mutex_lock(&sc->irq_complete);
 	sc->resume_completed = false;
@@ -1994,6 +2103,8 @@ static void sc8551_charger_remove(struct i2c_client *client)
 {
 	struct sc8551 *sc = i2c_get_clientdata(client);
 
+	cancel_delayed_work_sync(&sc->wdt_work);
+	sc8551_enable_charge(sc, false);
 	sc8551_enable_adc(sc, false);
 	device_remove_file(&client->dev, &dev_attr_registers);
 	power_supply_unregister(sc->fc2_psy);
@@ -2007,6 +2118,12 @@ static void sc8551_charger_shutdown(struct i2c_client *client)
 {
 	struct sc8551 *sc = i2c_get_clientdata(client);
 
+	/*
+	 * Called on poweroff: the pump must be off before the kernel stops
+	 * feeding its watchdog, and the watchdog is what covers the case where
+	 * this path is not reached at all.
+	 */
+	sc8551_enable_charge(sc, false);
 	sc8551_enable_adc(sc, false);
 }
 
