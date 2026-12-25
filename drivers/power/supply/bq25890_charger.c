@@ -1078,6 +1078,34 @@ static char *bq25890_charger_supplied_to[] = {
 	"main-battery",
 };
 
+/*
+ * Read-only dump of the charger's own register file.  The input current limit
+ * has been observed drifting back to a low value on this board, and the power
+ * supply property only reports the decoded field, so the raw bytes are the
+ * fastest way to see which register actually changed.
+ */
+static ssize_t bq25890_show_registers(struct device *dev,
+				      struct device_attribute *attr, char *buf)
+{
+	struct bq25890_device *bq = dev_get_drvdata(dev);
+	int idx = 0;
+	unsigned int addr, val;
+	int ret;
+
+	for (addr = 0x00; addr <= 0x14; addr++) {
+		ret = regmap_read(bq->rmap, addr, &val);
+		if (ret)
+			continue;
+
+		idx += sysfs_emit_at(buf, idx, "Reg[%02X] = 0x%02x\n",
+				     addr, val);
+	}
+
+	return idx;
+}
+
+static DEVICE_ATTR(registers, 0444, bq25890_show_registers, NULL);
+
 static const struct power_supply_desc bq25890_power_supply_desc = {
 	.type = POWER_SUPPLY_TYPE_USB,
 	.usb_types = BIT(POWER_SUPPLY_USB_TYPE_UNKNOWN) |
@@ -1095,6 +1123,7 @@ static const struct power_supply_desc bq25890_power_supply_desc = {
 static int bq25890_power_supply_init(struct bq25890_device *bq)
 {
 	struct power_supply_config psy_cfg = { .drv_data = bq, };
+	int ret;
 
 	/* Get ID for the device */
 	mutex_lock(&bq25890_id_mutex);
@@ -1111,8 +1140,14 @@ static int bq25890_power_supply_init(struct bq25890_device *bq)
 	psy_cfg.num_supplicants = ARRAY_SIZE(bq25890_charger_supplied_to);
 
 	bq->charger = devm_power_supply_register(bq->dev, &bq->desc, &psy_cfg);
+	if (IS_ERR(bq->charger))
+		return PTR_ERR(bq->charger);
 
-	return PTR_ERR_OR_ZERO(bq->charger);
+	ret = device_create_file(bq->dev, &dev_attr_registers);
+	if (ret)
+		dev_warn(bq->dev, "cannot create the registers attribute\n");
+
+	return 0;
 }
 
 static int bq25890_set_otg_cfg(struct bq25890_device *bq, u8 val)
