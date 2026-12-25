@@ -94,6 +94,21 @@
 		voltage-max-design-microvolt = <4450000>;
 	};
 
+	/*
+	 * PPS + 2:1 charge-pump policy.  The pump has no output regulation:
+	 * VBUS has to follow 2 * Vbat, so this only starts when the source
+	 * advertises a PPS APDO and falls back to the buck otherwise.
+	 */
+	charge_pump_policy: charge-pump-policy {
+		compatible = "xiaomi,charge-pump";
+		xiaomi,fv-max-uv = <4460000>;
+		xiaomi,cp-min-vbat-uv = <3500000>;
+		xiaomi,cp-bus-curr-max-ua = <2800000>;
+		xiaomi,cp-taper-current-ua = <2300000>;
+		xiaomi,cp-max-capacity = <90>;
+		status = "okay";
+	};
+
 	wcd9370: audio-codec {
 		compatible = "qcom,wcd9370-codec";
 
@@ -816,7 +831,14 @@
 		pinctrl-names = "default";
 		pinctrl-0 = <&bq2589x_int_default>;
 
-		ti,charge-current = <2000000>;         /* 2 A */
+		/*
+		 * Ceiling for the buck path, not the pump path.  The pump
+		 * runs with the buck in HIZ; this lets the buck charge at its
+		 * full rate when no PPS contract is available.  2.816 A is
+		 * 44 steps of the ICHG table and keeps the cell near 45 C
+		 * instead of 46 C at 2.944 A.
+		 */
+		ti,charge-current = <2816000>;         /* 2.816 A */
 		ti,battery-regulation-voltage = <4450000>; /* 4.45 V */
 		ti,termination-current = <256000>;     /* 256 mA */
 		ti,precharge-current = <128000>;       /* 128 mA */
@@ -885,12 +907,22 @@
 			 * 9 V max: the SC8551 divider path faults above 12 V
 			 * (bus-ovp threshold), so 12 V/20 V must not be
 			 * offered even though the adapter can do more.
-			 * 9 V/3 A = 27 W is the fastest standard-PD mode.
+			 * The PPS APDO covers the divider path: VBUS follows
+			 * 2 * Vbat and stays below the 12 V bus OVP.
 			 */
 			sink-pdos = <PDO_FIXED(5000, 3000,
 					PDO_FIXED_USB_COMM | PDO_FIXED_DUAL_ROLE)
-				     PDO_FIXED(9000, 3000, 0)>;
-			op-sink-microwatt = <27000000>; /* 27 W */
+				     PDO_FIXED(9000, 3000, 0)
+				     PDO_PPS_APDO(3300, 11000, 3000)>;
+			/*
+			 * TCPM requires every PPS request to be at least the
+			 * operating power promised here.  The pump policy
+			 * starts at 1.5 A bus current, so the lowest request
+			 * near 3.5 V battery is about 7.4 V * 1.5 A = 11.1 W.
+			 * Keep the floor at 10 W: 15 W rejected those early
+			 * requests with -EINVAL and dropped back to fixed 9 V.
+			 */
+			op-sink-microwatt = <10000000>; /* 10 W */
 
 			ports {
 				#address-cells = <1>;
